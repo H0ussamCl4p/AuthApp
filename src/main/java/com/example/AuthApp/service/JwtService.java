@@ -15,6 +15,30 @@ public class JwtService {
 
     private final Key secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
 
+    // JwtService.java
+
+    public String generateAccessToken(User user) {
+        long expirationMs = 1000 * 60 * 15; // 15 minutes
+        return Jwts.builder()
+                .setSubject(user.getEmail())
+                .claim("username", user.getUsername())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    public String generateRefreshToken(User user) {
+        long expirationMs = 1000 * 60 * 60 * 24 * 7; // 7 days
+        return Jwts.builder()
+                .setSubject(user.getEmail())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
+                .signWith(secretKey)
+                .compact();
+    }
+
+
     public String generateToken(User user) {
         long expirationMs = 1000 * 60 * 60; // 1 hour
 

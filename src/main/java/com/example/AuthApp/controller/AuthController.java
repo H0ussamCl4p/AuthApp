@@ -1,9 +1,6 @@
 package com.example.AuthApp.controller;
 
-import com.example.AuthApp.dto.LoginRequest;
-import com.example.AuthApp.dto.LoginResponse;
-import com.example.AuthApp.dto.RegisterRequest;
-import com.example.AuthApp.dto.VerifyRequest;
+import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
 import com.example.AuthApp.service.AuthService;
@@ -50,30 +47,45 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        Optional<User> userOpt = userRepository.findByEmail(request.getEmail());
-
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        User user = userOpt.get();
-
-        if (!user.isEnabled()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        String token = jwtService.generateToken(user);
-
-        LoginResponse response = new LoginResponse(token);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(authService.login(request));
     }
+
 
     @GetMapping("/protected")
     public String protectedEndpoint() {
         return "Access to protected resource granted!";
     }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<LoginResponse> refreshToken(@RequestHeader("Authorization") String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+
+        String refreshToken = authHeader.substring(7);
+        String email;
+
+        try {
+            email = jwtService.extractEmail(refreshToken);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        Optional<User> userOptional = userRepository.findByEmail(email);
+        if (userOptional.isEmpty() || !jwtService.isTokenValid(refreshToken, userOptional.get())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        User user = userOptional.get();
+        String newAccessToken = jwtService.generateAccessToken(user);
+
+        return ResponseEntity.ok(new LoginResponse(newAccessToken, refreshToken));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponse> refresh(@RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refreshAccessToken(request.getRefreshToken()));
+    }
+
+
 }

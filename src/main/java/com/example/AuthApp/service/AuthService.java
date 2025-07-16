@@ -1,6 +1,7 @@
 package com.example.AuthApp.service;
 
 import com.example.AuthApp.dto.LoginRequest;
+import com.example.AuthApp.dto.LoginResponse;
 import com.example.AuthApp.dto.RegisterRequest;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
@@ -119,7 +120,7 @@ public class AuthService {
         return "Email verified successfully!";
     }
 
-    public String login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new IllegalStateException("Invalid credentials"));
 
@@ -131,12 +132,30 @@ public class AuthService {
             throw new IllegalStateException("Invalid credentials");
         }
 
-        // Generate token (we'll add JwtService next)
-        return jwtService.generateToken(user);
+        // Generate both tokens
+        String accessToken = jwtService.generateAccessToken(user);
+        String refreshToken = jwtService.generateRefreshToken(user);
 
-
-
+        // ✅ Return both in the response
+        return new LoginResponse(accessToken, refreshToken);
     }
+
+    // AuthService.java
+    public LoginResponse refreshAccessToken(String refreshToken) {
+        String email = jwtService.extractEmail(refreshToken);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("User not found"));
+
+        if (!jwtService.isTokenValid(refreshToken, user)) {
+            throw new IllegalStateException("Invalid or expired refresh token");
+        }
+
+        String newAccessToken = jwtService.generateAccessToken(user);
+        return new LoginResponse(newAccessToken, refreshToken); // Keep same refresh token
+    }
+
+
+
 
 
 }
