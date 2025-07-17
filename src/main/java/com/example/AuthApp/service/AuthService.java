@@ -3,6 +3,7 @@ package com.example.AuthApp.service;
 import com.example.AuthApp.dto.LoginRequest;
 import com.example.AuthApp.dto.LoginResponse;
 import com.example.AuthApp.dto.RegisterRequest;
+import com.example.AuthApp.dto.ResetPasswordRequest;
 import com.example.AuthApp.model.RefreshToken;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
@@ -145,5 +146,51 @@ public class AuthService {
     public void logout(String refreshToken) {
         refreshTokenService.deleteByToken(refreshToken);
     }
+
+    public void initiatePasswordReset(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("User not found"));
+
+        String otp = generateOtp();
+        user.setOtpCode(otp);
+        user.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                user.getEmail(),
+                "Password Reset OTP",
+                "Use this OTP to reset your password: " + otp
+        );
+    }
+
+    public void resetPassword(ResetPasswordRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new IllegalStateException("User not found"));
+
+        if (user.getOtpCode() == null || !user.getOtpCode().equals(request.getOtp())) {
+            throw new IllegalStateException("Invalid OTP");
+        }
+
+        if (user.getOtpExpiry() == null || user.getOtpExpiry().isBefore(LocalDateTime.now())) {
+            throw new IllegalStateException("OTP expired");
+        }
+
+        // Hash new password and update
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+
+        // Clear OTP after successful reset
+        user.setOtpCode(null);
+        user.setOtpExpiry(null);
+
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                user.getEmail(),
+                "Password Reset Successful",
+                "Your password has been reset successfully."
+        );
+    }
+
+
 
 }
