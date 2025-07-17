@@ -3,6 +3,7 @@ package com.example.AuthApp.service;
 import com.example.AuthApp.dto.LoginRequest;
 import com.example.AuthApp.dto.LoginResponse;
 import com.example.AuthApp.dto.RegisterRequest;
+import com.example.AuthApp.model.RefreshToken;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,19 +19,20 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
-
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        EmailService emailService,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       RefreshTokenService refreshTokenService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
     }
-
 
     public void register(RegisterRequest request) {
         Optional<User> existingUserOpt = userRepository.findByEmail(request.getEmail());
@@ -40,7 +42,6 @@ public class AuthService {
             if (existingUser.isEnabled()) {
                 throw new IllegalStateException("Email already taken");
             } else {
-                // Update OTP and expiry for unverified user
                 String otp = generateOtp();
                 existingUser.setOtpCode(otp);
                 existingUser.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
@@ -50,18 +51,13 @@ public class AuthService {
             }
         }
 
-        // Check if username already taken (new user)
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalStateException("Username already taken");
         }
 
-        // Hash password
         String hashedPassword = passwordEncoder.encode(request.getPassword());
-
-        // Generate OTP
         String otp = generateOtp();
 
-        // Create user entity
         User user = new User();
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail());
@@ -71,17 +67,8 @@ public class AuthService {
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
 
-        // Save user
         userRepository.save(user);
-
-        // Send OTP email
         emailService.sendOtpEmail(user.getEmail(), otp);
-    }
-
-    private String generateOtp() {
-        Random random = new Random();
-        int otpInt = 100000 + random.nextInt(900000); // 6 digit OTP
-        return String.valueOf(otpInt);
     }
 
     public String verifyOtp(String email, String otp) {
@@ -110,7 +97,6 @@ public class AuthService {
         user.setOtpExpiry(null);
         userRepository.save(user);
 
-        // Send confirmation email
         emailService.sendEmail(
                 user.getEmail(),
                 "Email Verified Successfully",
@@ -132,30 +118,32 @@ public class AuthService {
             throw new IllegalStateException("Invalid credentials");
         }
 
-        // Generate both tokens
         String accessToken = jwtService.generateAccessToken(user);
-        String refreshToken = jwtService.generateRefreshToken(user);
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
 
-        // ✅ Return both in the response
-        return new LoginResponse(accessToken, refreshToken);
+        return new LoginResponse(accessToken, refreshToken.getToken());
     }
 
-    // AuthService.java
-    public LoginResponse refreshAccessToken(String refreshToken) {
-        String email = jwtService.extractEmail(refreshToken);
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalStateException("User not found"));
-
-        if (!jwtService.isTokenValid(refreshToken, user)) {
-            throw new IllegalStateException("Invalid or expired refresh token");
-        }
+    public LoginResponse refreshToken(String refreshTokenStr) {
+        RefreshToken refreshToken = refreshTokenService.validateRefreshToken(refreshTokenStr);
+        User user = refreshToken.getUser();
 
         String newAccessToken = jwtService.generateAccessToken(user);
-        return new LoginResponse(newAccessToken, refreshToken); // Keep same refresh token
+        RefreshToken newRefreshToken = refreshTokenService.createRefreshToken(user);
+
+        refreshTokenService.deleteRefreshToken(user);
+
+        return new LoginResponse(newAccessToken, newRefreshToken.getToken());
     }
 
+    private String generateOtp() {
+        Random random = new Random();
+        int otpInt = 100000 + random.nextInt(900000); // 6 digit OTP
+        return String.valueOf(otpInt);
+    }
 
-
-
+    public void logout(String refreshToken) {
+        refreshTokenService.deleteByToken(refreshToken);
+    }
 
 }
