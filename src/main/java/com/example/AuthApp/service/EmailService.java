@@ -1,6 +1,5 @@
 package com.example.AuthApp.service;
 
-
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -16,7 +15,7 @@ public class EmailService {
 
     public void sendOtpEmail(String to, String otp) {
         String subject = "Your OTP Code";
-        String body = "Your OTP is: " + otp;
+        String body = "Your OTP is: " + otp + "\nIt will expire in 5 minutes.";
         sendEmail(to, subject, body);
     }
 
@@ -38,6 +37,4 @@ public class EmailService {
 
         sendEmail(toEmail, subject, body);
     }
-
 }
-

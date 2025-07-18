@@ -3,15 +3,18 @@ package com.example.AuthApp.controller;
 import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
-import com.example.AuthApp.service.AuthService;
-import com.example.AuthApp.service.JwtService;
+import com.example.AuthApp.service.*;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Principal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,17 +28,29 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+    private final OtpService otpService;
+    private final EmailService emailService;
+    private final RefreshTokenService refreshTokenService;
 
     public AuthController(
             AuthService authService,
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService
+            JwtService jwtService,
+            AuthenticationManager authenticationManager,
+            OtpService otpService,
+            EmailService emailService,
+            RefreshTokenService refreshTokenService
     ) {
         this.authService = authService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.authenticationManager = authenticationManager;
+        this.otpService = otpService;
+        this.emailService = emailService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     @PostMapping("/register")
@@ -51,10 +66,41 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<?> login(@RequestBody AuthRequest request) {
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+        );
+
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        User user = userDetails.getUser();
+
+        // Generate and send OTP
+        String otp = otpService.generateOtp(user);
+        emailService.sendOtpEmail(user.getEmail(), otp);
+
+        return ResponseEntity.ok(Map.of("message", "OTP sent to email", "email", user.getEmail()));
     }
 
+
+    @PostMapping("/verify-otp")
+    public ResponseEntity<?> verifyOtp(@RequestBody OtpVerificationRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+
+        if (!otpService.verifyOtp(user, request.getOtp())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Invalid or expired OTP"));
+        }
+
+        // Generate tokens after OTP is verified
+        String accessToken = jwtService.generateToken(user);
+        String refreshToken = refreshTokenService.createRefreshToken(user).getToken();
+
+        return ResponseEntity.ok(Map.of(
+                "accessToken", accessToken,
+                "refreshToken", refreshToken
+        ));
+    }
 
     @GetMapping("/protected")
     public String protectedEndpoint() {
@@ -96,7 +142,7 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<String> logout(@RequestBody Map<String, String> request) {
         String refreshToken = request.get("refreshToken");
-        authService.logout(refreshToken);  // Correct: Call method on authService
+        authService.logout(refreshToken);
         return ResponseEntity.ok("Logged out successfully");
     }
 
@@ -125,14 +171,4 @@ public class AuthController {
 
         return ResponseEntity.ok(response);
     }
-
-
-
-
-
-
-
-
-
-
 }
