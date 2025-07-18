@@ -7,6 +7,7 @@ import com.example.AuthApp.service.*;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -171,4 +172,18 @@ public class AuthController {
 
         return ResponseEntity.ok(response);
     }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/admin-only")
+    public ResponseEntity<String> adminEndpoint() {
+        return ResponseEntity.ok("Admin access granted");
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @GetMapping("/user-only")
+    public ResponseEntity<String> userEndpoint() {
+        return ResponseEntity.ok("User access granted");
+    }
+
+
 }

@@ -2,10 +2,9 @@ package com.example.AuthApp.service;
 
 import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.RefreshToken;
+import com.example.AuthApp.model.Role;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -66,6 +65,7 @@ public class AuthService {
         user.setEnabled(false);
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
+        user.setRole(Role.USER); // ✅ Assign default role
 
         userRepository.save(user);
         emailService.sendOtpEmail(user.getEmail(), otp);
@@ -136,12 +136,6 @@ public class AuthService {
         return new LoginResponse(newAccessToken, newRefreshToken.getToken());
     }
 
-    private String generateOtp() {
-        Random random = new Random();
-        int otpInt = 100000 + random.nextInt(900000); // 6 digit OTP
-        return String.valueOf(otpInt);
-    }
-
     public void logout(String refreshToken) {
         refreshTokenService.deleteByToken(refreshToken);
     }
@@ -174,10 +168,7 @@ public class AuthService {
             throw new IllegalStateException("OTP expired");
         }
 
-        // Hash new password and update
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-
-        // Clear OTP after successful reset
         user.setOtpCode(null);
         user.setOtpExpiry(null);
 
@@ -190,7 +181,6 @@ public class AuthService {
         );
     }
 
-
     public void changePassword(User user, ChangePasswordRequest request) {
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Current password is incorrect");
@@ -199,15 +189,12 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        // 📧 Send email notification
         emailService.sendPasswordChangedNotification(user.getEmail(), user.getUsername());
     }
 
-
-
-
-
-
-
-
+    private String generateOtp() {
+        Random random = new Random();
+        int otpInt = 100000 + random.nextInt(900000); // 6-digit OTP
+        return String.valueOf(otpInt);
+    }
 }

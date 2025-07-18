@@ -29,9 +29,13 @@ public class User {
 
     private String phoneNumber;
 
-    private boolean enabled = false; // false until email verified
+    private boolean enabled = false; // Account activation via email/OTP
 
     private String otpCode;
 
     private LocalDateTime otpExpiry;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role = Role.USER; // Default role is USER
 }
