@@ -185,5 +185,17 @@ public class AuthController {
         return ResponseEntity.ok("User access granted");
     }
 
+    @PostMapping("/resend-otp")
+    public ResponseEntity<String> resendOtp(@RequestBody ResendOtpRequest request) {
+        boolean success = authService.resendOtp(request.getEmail());
+        if (success) {
+            return ResponseEntity.ok("OTP resent successfully.");
+        } else {
+            return ResponseEntity.badRequest().body("User not found or already verified.");
+        }
+    }
+
+
+
 
 }

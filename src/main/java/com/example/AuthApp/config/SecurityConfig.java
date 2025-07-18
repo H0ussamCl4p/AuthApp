@@ -48,7 +48,8 @@ public class SecurityConfig {
                                 "/api/auth/refresh",
                                 "/api/auth/logout",
                                 "/api/auth/forgot-password",
-                                "/api/auth/reset-password"
+                                "/api/auth/reset-password",
+                                "/api/auth/resend-otp"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

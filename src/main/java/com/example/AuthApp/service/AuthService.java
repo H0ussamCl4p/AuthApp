@@ -97,11 +97,14 @@ public class AuthService {
         user.setOtpExpiry(null);
         userRepository.save(user);
 
-        emailService.sendEmail(
+        emailService.sendHtmlEmail(
                 user.getEmail(),
                 "Email Verified Successfully",
-                "Hello " + user.getUsername() + ", your email has been verified successfully. Welcome!"
+                "<html><body><p>Hello <b>" + user.getUsername() + "</b>,</p>" +
+                        "<p>Your email has been verified successfully. Welcome!</p>" +
+                        "<br><p>AuthApp Team</p></body></html>"
         );
+
 
         return "Email verified successfully!";
     }
@@ -149,11 +152,14 @@ public class AuthService {
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
         userRepository.save(user);
 
-        emailService.sendEmail(
+        emailService.sendHtmlEmail(
                 user.getEmail(),
                 "Password Reset OTP",
-                "Use this OTP to reset your password: " + otp
+                "<html><body><p>Use this OTP to reset your password:</p>" +
+                        "<h3 style='color:blue;'>" + otp + "</h3>" +
+                        "<p>It will expire in 5 minutes.</p></body></html>"
         );
+
     }
 
     public void resetPassword(ResetPasswordRequest request) {
@@ -174,11 +180,12 @@ public class AuthService {
 
         userRepository.save(user);
 
-        emailService.sendEmail(
+        emailService.sendHtmlEmail(
                 user.getEmail(),
                 "Password Reset Successful",
-                "Your password has been reset successfully."
+                "<html><body><p>Your password has been reset successfully.</p></body></html>"
         );
+
     }
 
     public void changePassword(User user, ChangePasswordRequest request) {
@@ -197,4 +204,23 @@ public class AuthService {
         int otpInt = 100000 + random.nextInt(900000); // 6-digit OTP
         return String.valueOf(otpInt);
     }
+
+    public boolean resendOtp(String email) {
+        Optional<User> optionalUser = userRepository.findByEmail(email);
+        if (optionalUser.isEmpty()) return false;
+
+        User user = optionalUser.get();
+
+        String otp = generateOtp();
+        user.setOtpCode(otp);
+        user.setOtpExpiry(LocalDateTime.now().plusMinutes(5));
+        userRepository.save(user);
+
+        emailService.sendOtpEmail(user.getEmail(), otp);
+        return true;
+    }
+
+
+
+
 }
