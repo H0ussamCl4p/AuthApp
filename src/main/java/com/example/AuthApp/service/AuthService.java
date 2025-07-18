@@ -1,12 +1,11 @@
 package com.example.AuthApp.service;
 
-import com.example.AuthApp.dto.LoginRequest;
-import com.example.AuthApp.dto.LoginResponse;
-import com.example.AuthApp.dto.RegisterRequest;
-import com.example.AuthApp.dto.ResetPasswordRequest;
+import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.RefreshToken;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.repository.UserRepository;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -190,6 +189,20 @@ public class AuthService {
                 "Your password has been reset successfully."
         );
     }
+
+
+    public void changePassword(User user, ChangePasswordRequest request) {
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+    }
+
+
+
+
 
 
 
