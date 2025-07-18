@@ -198,7 +198,11 @@ public class AuthService {
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+
+        // 📧 Send email notification
+        emailService.sendPasswordChangedNotification(user.getEmail(), user.getUsername());
     }
+
 
 
 

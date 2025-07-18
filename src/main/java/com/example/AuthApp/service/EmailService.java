@@ -27,5 +27,17 @@ public class EmailService {
         message.setText(body);
         mailSender.send(message);
     }
+
+    public void sendPasswordChangedNotification(String toEmail, String username) {
+        String subject = "Your password has been changed";
+        String body = "Hello " + username + ",\n\n"
+                + "This is a confirmation that your password was successfully changed.\n\n"
+                + "If you did not perform this action, please reset your password immediately or contact support.\n\n"
+                + "Best regards,\n"
+                + "Your AuthApp Team";
+
+        sendEmail(toEmail, subject, body);
+    }
+
 }
 

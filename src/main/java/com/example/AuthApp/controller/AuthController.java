@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -111,13 +113,19 @@ public class AuthController {
     }
 
     @PutMapping("/change-password")
-    public ResponseEntity<?> changePassword(
+    public ResponseEntity<Map<String, Object>> changePassword(
             @RequestBody ChangePasswordRequest request,
             @AuthenticationPrincipal User user
     ) {
         authService.changePassword(user, request);
-        return ResponseEntity.ok("Password changed successfully");
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("message", "Password changed successfully");
+        response.put("timestamp", Instant.now().toString());
+
+        return ResponseEntity.ok(response);
     }
+
 
 
 
