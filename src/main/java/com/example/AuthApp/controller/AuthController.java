@@ -173,17 +173,35 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    // 🟪 ROOT-only endpoint
+    @PreAuthorize("hasRole('ROOT')")
+    @GetMapping("/root-only")
+    public ResponseEntity<String> rootEndpoint() {
+        return ResponseEntity.ok("Root access granted");
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'ROOT')")
     @GetMapping("/admin-only")
     public ResponseEntity<String> adminEndpoint() {
         return ResponseEntity.ok("Admin access granted");
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+
+
+    // 🟦 MODERATOR and higher (ADMIN, ROOT)
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN', 'ROOT')")
+    @GetMapping("/moderator-only")
+    public ResponseEntity<String> moderatorEndpoint() {
+        return ResponseEntity.ok("Moderator access granted");
+    }
+
+
+    @PreAuthorize("hasAnyRole('USER', 'MODERATOR', 'ADMIN', 'ROOT')")
     @GetMapping("/user-only")
     public ResponseEntity<String> userEndpoint() {
         return ResponseEntity.ok("User access granted");
     }
+
 
     @PostMapping("/resend-otp")
     public ResponseEntity<String> resendOtp(@RequestBody ResendOtpRequest request) {

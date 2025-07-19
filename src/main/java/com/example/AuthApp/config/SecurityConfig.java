@@ -86,13 +86,19 @@ public class SecurityConfig {
         return new CustomUserDetailsService(userRepository);
     }
 
-    // Role Hierarchy Bean — ADMIN > USER
+    // Role Hierarchy
+
     @Bean
     public RoleHierarchy roleHierarchy() {
-        RoleHierarchyImpl roleHierarchy = new RoleHierarchyImpl();
-        roleHierarchy.setHierarchy("ROLE_ADMIN > ROLE_USER");
-        return roleHierarchy;
+        RoleHierarchyImpl hierarchy = new RoleHierarchyImpl();
+        hierarchy.setHierarchy("""
+        ROLE_ROOT > ROLE_ADMIN
+        ROLE_ADMIN > ROLE_MODERATOR
+        ROLE_MODERATOR > ROLE_USER
+    """);
+        return hierarchy;
     }
+
 
     // Integrate role hierarchy into method security expressions
     @Bean

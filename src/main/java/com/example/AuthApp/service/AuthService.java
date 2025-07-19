@@ -65,7 +65,7 @@ public class AuthService {
         user.setEnabled(false);
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(15));
-        user.setRole(Role.USER); // ✅ Assign default role
+        user.setRole(Role.ROLE_USER); // ✅ Assign default role
 
         userRepository.save(user);
         emailService.sendOtpEmail(user.getEmail(), otp);

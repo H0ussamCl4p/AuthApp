@@ -37,5 +37,5 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private Role role = Role.USER; // Default role is USER
+    private Role role = Role.ROLE_USER; // Default role is ROLE_USER
 }
