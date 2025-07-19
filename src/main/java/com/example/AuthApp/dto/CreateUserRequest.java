@@ -1,5 +1,6 @@
 package com.example.AuthApp.dto;
 
+import com.example.AuthApp.model.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,14 +23,18 @@ public class CreateUserRequest {
     @Size(min = 8, max = 20, message = "Phone number must be between 8 and 20 characters")
     private String phoneNumber;
 
+    // Optional: for admin-created users
+    private Role role = Role.ROLE_USER;
+
     // Constructors
     public CreateUserRequest() {}
 
-    public CreateUserRequest(String username, String email, String password, String phoneNumber) {
+    public CreateUserRequest(String username, String email, String password, String phoneNumber, Role role) {
         this.username = username;
         this.email = email;
         this.password = password;
         this.phoneNumber = phoneNumber;
+        this.role = role;
     }
 
     // Getters & Setters
@@ -63,5 +68,13 @@ public class CreateUserRequest {
 
     public void setPhoneNumber(String phoneNumber) {
         this.phoneNumber = phoneNumber;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
     }
 }
