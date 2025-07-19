@@ -33,11 +33,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain) throws ServletException, IOException {
+            FilterChain filterChain
+    ) throws ServletException, IOException {
 
         String path = request.getServletPath();
 
-        // 🛑 Skip JWT filter for public auth endpoints
+        // 🛑 Skip JWT filter for public endpoints (e.g., login/register)
         if (path.startsWith("/api/auth")) {
             filterChain.doFilter(request, response);
             return;
@@ -47,6 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String jwt;
         final String email;
 
+        // 🚫 If no token or token doesn't start with "Bearer", skip auth
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -55,29 +57,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         jwt = authHeader.substring(7);
         email = jwtService.extractEmail(jwt);
 
+        // ✅ If email is found and user is not yet authenticated
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             Optional<User> userOptional = userRepository.findByEmail(email);
 
             if (userOptional.isPresent() && jwtService.isTokenValid(jwt, userOptional.get())) {
                 User user = userOptional.get();
 
-
+                // Create Spring Security authorities from user role
                 List<SimpleGrantedAuthority> authorities = List.of(
                         new SimpleGrantedAuthority(user.getRole().name())
                 );
 
-
+                // Authenticate the user
                 UsernamePasswordAuthenticationToken authToken =
-                        new UsernamePasswordAuthenticationToken(user.getEmail(), null, authorities);
+                        new UsernamePasswordAuthenticationToken(
+                                user.getEmail(),
+                                null,
+                                authorities
+                        );
 
                 authToken.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(request)
                 );
+
                 SecurityContextHolder.getContext().setAuthentication(authToken);
             }
         }
 
+        // Continue filter chain
         filterChain.doFilter(request, response);
     }
-
 }
