@@ -30,9 +30,7 @@ public class OpenApiConfig {
                         .version("1.0")
                         .description("Authentication and authorization API developed using SpringBoot | Context : internship")
                         .contact(new Contact()
-                                .name("CHOUBIK Houssam")
-                                .email("#")
-                                .url("#"))
+                                .name("CHOUBIK Houssam"))
                         .license(new License()
                                 .name("Apache 2.0")
                                 .url("http://springdoc.org")));
