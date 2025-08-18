@@ -4,6 +4,7 @@ import com.example.AuthApp.model.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 
 public class CreateUserRequest {
 
@@ -23,58 +24,62 @@ public class CreateUserRequest {
     @Size(min = 8, max = 20, message = "Phone number must be between 8 and 20 characters")
     private String phoneNumber;
 
+    // ✅ Optional extra profile fields
+    private String firstName;
+    private String lastName;
+    private String region;
+    private String department;
+    private LocalDate dateOfBirth;
+
     // Optional: for admin-created users
     private Role role = Role.ROLE_USER;
 
     // Constructors
     public CreateUserRequest() {}
 
-    public CreateUserRequest(String username, String email, String password, String phoneNumber, Role role) {
+    public CreateUserRequest(String username, String email, String password, String phoneNumber,
+                             Role role, String firstName, String lastName,
+                             String region, String department, LocalDate dateOfBirth) {
         this.username = username;
         this.email = email;
         this.password = password;
         this.phoneNumber = phoneNumber;
         this.role = role;
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.region = region;
+        this.department = department;
+        this.dateOfBirth = dateOfBirth;
     }
 
     // Getters & Setters
-    public String getUsername() {
-        return username;
-    }
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
 
-    public void setUsername(String username) {
-        this.username = username;
-    }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 
-    public String getEmail() {
-        return email;
-    }
+    public String getPassword() { return password; }
+    public void setPassword(String password) { this.password = password; }
 
-    public void setEmail(String email) {
-        this.email = email;
-    }
+    public String getPhoneNumber() { return phoneNumber; }
+    public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
 
-    public String getPassword() {
-        return password;
-    }
+    public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
 
-    public void setPassword(String password) {
-        this.password = password;
-    }
+    public String getFirstName() { return firstName; }
+    public void setFirstName(String firstName) { this.firstName = firstName; }
 
-    public String getPhoneNumber() {
-        return phoneNumber;
-    }
+    public String getLastName() { return lastName; }
+    public void setLastName(String lastName) { this.lastName = lastName; }
 
-    public void setPhoneNumber(String phoneNumber) {
-        this.phoneNumber = phoneNumber;
-    }
+    public String getRegion() { return region; }
+    public void setRegion(String region) { this.region = region; }
 
-    public Role getRole() {
-        return role;
-    }
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
 
-    public void setRole(Role role) {
-        this.role = role;
-    }
+    public LocalDate getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
 }

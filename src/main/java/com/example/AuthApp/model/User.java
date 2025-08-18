@@ -5,10 +5,18 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "users")
+@Table(
+        name = "users",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_users_username", columnNames = "username"),
+                @UniqueConstraint(name = "uk_users_email", columnNames = "email"),
+                @UniqueConstraint(name = "uk_users_phone", columnNames = "phone_number")
+        }
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -18,16 +26,33 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, length = 50)
     private String username;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, length = 255)
     private String email;
 
-    @Column(nullable = false)
+    // Store the **hashed** password here (keep the name if other code relies on it)
+    @Column(nullable = false, length = 255)
     private String password;
 
+    @Column(name = "phone_number", nullable = false, length = 20)
     private String phoneNumber;
+
+    @Column(nullable = false, length = 100)
+    private String firstName;
+
+    @Column(nullable = false, length = 100)
+    private String lastName;
+
+    @Column(nullable = false, length = 120)
+    private String region;
+
+    @Column(nullable = false, length = 120)
+    private String department;
+
+    @Column(nullable = false)
+    private LocalDate dateOfBirth;
 
     private boolean enabled = false; // Account activation via email/OTP
 
@@ -36,6 +61,6 @@ public class User {
     private LocalDateTime otpExpiry;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role = Role.ROLE_USER; // Default role is ROLE_USER
+    @Column(nullable = false, length = 30)
+    private Role role = Role.ROLE_USER; // Default role
 }
