@@ -37,7 +37,7 @@ public class RegisterRequest {
 
     @NotNull(message = "Date of birth is required")
     @Past(message = "Date of birth must be in the past")
-    @JsonFormat(pattern = "yyyy-MM-dd") // ensures parsing "1990-05-10"
+    @JsonFormat(pattern = "dd-MM-yyyy") // <-- day-month-year (e.g., 10-05-1990)
     private LocalDate dateOfBirth;
 
     // --- Getters & Setters ---

@@ -1,9 +1,11 @@
 package com.example.AuthApp.dto;
 
 import com.example.AuthApp.model.Role;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
 import java.time.LocalDate;
 
 public class CreateUserRequest {
@@ -29,6 +31,8 @@ public class CreateUserRequest {
     private String lastName;
     private String region;
     private String department;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd-MM-yyyy") // e.g., "10-05-1990"
     private LocalDate dateOfBirth;
 
     // Optional: for admin-created users
