@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -45,8 +46,15 @@ public class RootService {
        Create user (ROOT can assign ANY role)
        ========================= */
     public void createUserByRoot(CreateUserRequest request, Role role) {
-        final String username = request.getUsername().trim();
-        final String email = normalizeEmail(request.getEmail());
+        final String username   = requireNotBlank(request.getUsername(), "Username is required").trim();
+        final String email      = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
+        final String rawPass    = requireNotBlank(request.getPassword(), "Password is required");
+        final String phone      = requireNotBlank(request.getPhoneNumber(), "Phone number is required");
+        final String firstName  = requireNotBlank(request.getFirstName(), "First name is required");
+        final String lastName   = requireNotBlank(request.getLastName(), "Last name is required");
+        final String region     = requireNotBlank(request.getRegion(), "Region is required");
+        final String department = requireNotBlank(request.getDepartment(), "Department is required");
+        final LocalDate dob     = Objects.requireNonNull(request.getDateOfBirth(), "Date of birth is required");
 
         // Uniqueness checks
         if (userRepository.existsByUsernameIgnoreCase(username)) {
@@ -55,27 +63,28 @@ public class RootService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already exists");
         }
-        if (request.getPhoneNumber() != null && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+        if (userRepository.existsByPhoneNumber(phone)) {
             throw new IllegalArgumentException("Phone number already exists");
         }
 
         User user = new User();
         user.setUsername(username);
         user.setEmail(email);
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setPhoneNumber(request.getPhoneNumber());
+        user.setPassword(passwordEncoder.encode(rawPass));
+        user.setPhoneNumber(phone);
 
-        // Extended profile fields (optional in CreateUserRequest)
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setRegion(request.getRegion());
-        user.setDepartment(request.getDepartment());
-        user.setDateOfBirth(request.getDateOfBirth());
+        // Required profile fields (entity has nullable=false)
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setRegion(region);
+        user.setDepartment(department);
+        user.setDateOfBirth(dob);
 
-        user.setRole(role);      // ROOT can assign any role
-        user.setEnabled(true);   // Enabled by default (switch to OTP flow if you prefer)
-        user.setOtpCode(null);
-        user.setOtpExpiry(null);
+        user.setRole(role);        // ROOT can assign any role
+        user.setEnabled(true);     // Enabled by default; switch policy if you want email verification
+        user.setTwoFactorEnabled(false);
+
+        // Do NOT touch OTP fields (email/twoFactor/reset) here
 
         userRepository.save(user);
     }
@@ -161,6 +170,11 @@ public class RootService {
 
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
+    }
+
+    private static String requireNotBlank(String s, String message) {
+        if (s == null || s.isBlank()) throw new IllegalArgumentException(message);
+        return s;
     }
 
     private String normalizeEmail(String email) {

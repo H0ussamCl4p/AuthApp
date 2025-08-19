@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.file.AccessDeniedException;
 import java.util.Map;
 
 @RestController
@@ -35,7 +36,7 @@ public class ModeratorController {
     @PutMapping("/users/{email}")
     public ResponseEntity<String> updateUserByModerator(
             @PathVariable String email,
-            @Valid @RequestBody UpdateProfileRequest request) {
+            @Valid @RequestBody UpdateProfileRequest request) throws AccessDeniedException {
 
         moderatorService.updateUserIfRoleUser(email, request);
         return ResponseEntity.ok("User updated successfully");
@@ -43,7 +44,7 @@ public class ModeratorController {
 
     // ✅ Delete user with role ROLE_USER
     @DeleteMapping("/users/{email}")
-    public ResponseEntity<String> deleteUserByModerator(@PathVariable String email) {
+    public ResponseEntity<String> deleteUserByModerator(@PathVariable String email) throws AccessDeniedException {
         moderatorService.deleteUserIfRoleUser(email);
         return ResponseEntity.ok("User deleted successfully");
     }

@@ -10,6 +10,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.AccessDeniedException;
+import java.time.LocalDate;
+import java.util.Objects;
 
 @Service
 public class UserService {
@@ -124,8 +126,9 @@ public class UserService {
        Create (by Moderator) → forced ROLE_USER
        ========================= */
     public void createUserByModerator(CreateUserRequest request) {
-        final String username = request.getUsername().trim();
-        final String email = normalizeEmail(request.getEmail());
+        final String username = requireNotBlank(request.getUsername(), "Username is required").trim();
+        final String email = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
+        final String rawPassword = requireNotBlank(request.getPassword(), "Password is required");
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already exists");
@@ -133,29 +136,36 @@ public class UserService {
         if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new IllegalArgumentException("Username already exists");
         }
-        if (request.getPhoneNumber() != null && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+        if (notBlank(request.getPhoneNumber()) && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
             throw new IllegalArgumentException("Phone number already exists");
         }
+
+        // Required profile fields to satisfy @Column(nullable=false)
+        String firstName  = requireNotBlank(request.getFirstName(), "First name is required");
+        String lastName   = requireNotBlank(request.getLastName(), "Last name is required");
+        String region     = requireNotBlank(request.getRegion(), "Region is required");
+        String department = requireNotBlank(request.getDepartment(), "Department is required");
+        java.time.LocalDate dob = Objects.requireNonNull(request.getDateOfBirth(), "Date of birth is required");
 
         User user = new User();
         user.setUsername(username);
         user.setEmail(email);
         user.setPhoneNumber(request.getPhoneNumber());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setPassword(passwordEncoder.encode(rawPassword));
 
-        // profile fields (optional from CreateUserRequest)
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setRegion(request.getRegion());
-        user.setDepartment(request.getDepartment());
-        user.setDateOfBirth(request.getDateOfBirth());
+        // profile fields (required)
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setRegion(region);
+        user.setDepartment(department);
+        user.setDateOfBirth(dob);
 
         // Moderator can only create ROLE_USER
         user.setRole(Role.ROLE_USER);
-        user.setEnabled(true);        // created active; switch to OTP if you require verification
-        user.setOtpCode(null);
-        user.setOtpExpiry(null);
-        // 2FA remains default false (from entity)
+        user.setEnabled(true);        // created active; switch policy if you want email verification
+        user.setTwoFactorEnabled(false);
+
+        // DO NOT touch any OTP fields here (email/twoFactor/reset)
 
         userRepository.save(user);
     }
@@ -180,10 +190,10 @@ public class UserService {
     public void updateTwoFactor(User user, boolean enabled) {
         user.setTwoFactorEnabled(enabled);
 
-        // If turning 2FA off, clear any leftover OTP state
+        // If turning 2FA off, clear any leftover 2FA OTP state
         if (!enabled) {
-            user.setOtpCode(null);
-            user.setOtpExpiry(null);
+            user.setTwoFactorOtpCode(null);
+            user.setTwoFactorOtpExpiry(null);
         }
 
         userRepository.save(user);
@@ -194,6 +204,11 @@ public class UserService {
        ========================= */
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
+    }
+
+    private static String requireNotBlank(String s, String message) {
+        if (s == null || s.isBlank()) throw new IllegalArgumentException(message);
+        return s;
     }
 
     private String normalizeEmail(String email) {

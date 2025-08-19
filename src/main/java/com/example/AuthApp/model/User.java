@@ -57,9 +57,6 @@ public class User {
     @Column(nullable = false)
     private boolean enabled = false;
 
-    private String otpCode;
-    private LocalDateTime otpExpiry;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private Role role = Role.ROLE_USER;
@@ -67,4 +64,17 @@ public class User {
     // 🔐 Optional 2FA (off by default)
     @Column(name = "two_factor_enabled", nullable = false)
     private boolean twoFactorEnabled = false;
+
+    // Email verification
+    private String emailOtpCode;
+    private java.time.LocalDateTime emailOtpExpiry;
+
+    // 2FA after login
+    private String twoFactorOtpCode;
+    private java.time.LocalDateTime twoFactorOtpExpiry;
+
+    // Password reset
+    private String resetOtpCode;
+    private java.time.LocalDateTime resetOtpExpiry;
+
 }

@@ -10,6 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -18,7 +19,7 @@ public class AdminService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "username","email","phoneNumber","firstName","lastName",
-            "region","department","dateOfBirth","role","enabled"
+            "region","department","dateOfBirth","role","enabled","twoFactorEnabled"
     );
 
     private final UserRepository userRepository;
@@ -56,43 +57,55 @@ public class AdminService {
        Create user (USER or MODERATOR)
        ========================= */
     public void createUser(CreateUserRequest request) {
-        final String username = request.getUsername().trim();
-        final String email = normalizeEmail(request.getEmail());
+        // Normalize / trim inputs
+        final String username = requireNotBlank(request.getUsername(), "Username is required").trim();
+        final String email = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
+        final String rawPassword = requireNotBlank(request.getPassword(), "Password is required");
 
-        // allowed roles
+        // Allowed roles only
         if (request.getRole() != Role.ROLE_USER && request.getRole() != Role.ROLE_MODERATOR) {
             throw new IllegalArgumentException("Admin can only create users with role USER or MODERATOR");
         }
 
-        // uniqueness checks
+        // Uniqueness checks
         if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new IllegalArgumentException("Username already exists");
         }
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already exists");
         }
-        if (request.getPhoneNumber() != null && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+        if (notBlank(request.getPhoneNumber()) && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
             throw new IllegalArgumentException("Phone number already exists");
         }
+
+        // Validate required profile fields to satisfy @Column(nullable=false)
+        String firstName   = requireNotBlank(request.getFirstName(), "First name is required");
+        String lastName    = requireNotBlank(request.getLastName(), "Last name is required");
+        String region      = requireNotBlank(request.getRegion(), "Region is required");
+        String department  = requireNotBlank(request.getDepartment(), "Department is required");
+        LocalDate dob      = Objects.requireNonNull(request.getDateOfBirth(), "Date of birth is required");
 
         User u = new User();
         u.setUsername(username);
         u.setEmail(email);
         u.setPhoneNumber(request.getPhoneNumber());
-        u.setPassword(passwordEncoder.encode(request.getPassword()));
+        u.setPassword(passwordEncoder.encode(rawPassword));
         u.setRole(request.getRole());
 
-        // profile fields (optional in CreateUserRequest)
-        u.setFirstName(request.getFirstName());
-        u.setLastName(request.getLastName());
-        u.setRegion(request.getRegion());
-        u.setDepartment(request.getDepartment());
-        u.setDateOfBirth(request.getDateOfBirth());
+        // Required profile fields
+        u.setFirstName(firstName);
+        u.setLastName(lastName);
+        u.setRegion(region);
+        u.setDepartment(department);
+        u.setDateOfBirth(dob);
 
         // Admin-created accounts are enabled by default
         u.setEnabled(true);
-        u.setOtpCode(null);
-        u.setOtpExpiry(null);
+
+        // Do NOT touch OTP fields here (emailOtpCode, twoFactorOtpCode, resetOtpCode) — they are purpose-specific.
+
+        // 2FA default (off)
+        u.setTwoFactorEnabled(false);
 
         userRepository.save(u);
     }
@@ -125,11 +138,11 @@ public class AdminService {
         }
 
         // other profile fields (optional partial updates)
-        if (notBlank(request.getFirstName())) user.setFirstName(request.getFirstName());
-        if (notBlank(request.getLastName()))  user.setLastName(request.getLastName());
-        if (notBlank(request.getRegion()))    user.setRegion(request.getRegion());
-        if (notBlank(request.getDepartment())) user.setDepartment(request.getDepartment());
-        if (request.getDateOfBirth() != null) user.setDateOfBirth(request.getDateOfBirth());
+        if (notBlank(request.getFirstName()))   user.setFirstName(request.getFirstName());
+        if (notBlank(request.getLastName()))    user.setLastName(request.getLastName());
+        if (notBlank(request.getRegion()))      user.setRegion(request.getRegion());
+        if (notBlank(request.getDepartment()))  user.setDepartment(request.getDepartment());
+        if (request.getDateOfBirth() != null)   user.setDateOfBirth(request.getDateOfBirth());
 
         userRepository.save(user);
     }
@@ -183,6 +196,11 @@ public class AdminService {
 
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
+    }
+
+    private static String requireNotBlank(String s, String message) {
+        if (s == null || s.isBlank()) throw new IllegalArgumentException(message);
+        return s;
     }
 
     private String normalizeEmail(String email) {

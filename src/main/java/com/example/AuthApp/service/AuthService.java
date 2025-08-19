@@ -22,7 +22,7 @@ public class AuthService {
     private final EmailService emailService;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
-    private final OtpProperties otpProperties; // <-- injected config
+    private final OtpProperties otpProperties;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
@@ -39,7 +39,7 @@ public class AuthService {
     }
 
     /* =========================
-       Registration + Verification
+       Registration + Email Verification
        ========================= */
     public void register(RegisterRequest request) {
         final String username = request.getUsername().trim();
@@ -51,10 +51,10 @@ public class AuthService {
             if (existingUser.isEnabled()) {
                 throw new IllegalStateException("Email already taken");
             } else {
-                // Re-issue OTP for unverified account
+                // Re-issue EMAIL VERIFICATION OTP
                 String otp = generateOtp();
-                existingUser.setOtpCode(otp);
-                existingUser.setOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
+                existingUser.setEmailOtpCode(otp);
+                existingUser.setEmailOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
                 userRepository.save(existingUser);
                 emailService.sendOtpEmail(existingUser.getEmail(), otp);
                 return;
@@ -85,8 +85,9 @@ public class AuthService {
         user.setDepartment(request.getDepartment());
         user.setDateOfBirth(request.getDateOfBirth());
         user.setEnabled(false);
-        user.setOtpCode(otp);
-        user.setOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
+        // EMAIL VERIFICATION OTP
+        user.setEmailOtpCode(otp);
+        user.setEmailOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
         user.setRole(Role.ROLE_USER);
 
         userRepository.save(user);
@@ -95,17 +96,20 @@ public class AuthService {
 
     public String verifyOtp(String email, String otp) {
         String normalizedEmail = normalizeEmail(email);
+        String submittedOtp = otp == null ? null : otp.trim();
+
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new IllegalStateException("User not found"));
 
         if (user.isEnabled()) throw new IllegalStateException("User already verified");
-        if (user.getOtpCode() == null || !otp.equals(user.getOtpCode())) throw new IllegalStateException("Invalid OTP");
-        if (user.getOtpExpiry() == null || user.getOtpExpiry().isBefore(LocalDateTime.now()))
+        if (submittedOtp == null || user.getEmailOtpCode() == null || !submittedOtp.equals(user.getEmailOtpCode()))
+            throw new IllegalStateException("Invalid OTP");
+        if (user.getEmailOtpExpiry() == null || user.getEmailOtpExpiry().isBefore(LocalDateTime.now()))
             throw new IllegalStateException("OTP expired");
 
         user.setEnabled(true);
-        user.setOtpCode(null);
-        user.setOtpExpiry(null);
+        user.setEmailOtpCode(null);
+        user.setEmailOtpExpiry(null);
         userRepository.save(user);
 
         emailService.sendHtmlEmail(
@@ -151,7 +155,7 @@ public class AuthService {
     }
 
     /* =========================
-       Password Reset (OTP)
+       Password Reset (separate fields)
        ========================= */
     public void initiatePasswordReset(String email) {
         String normalizedEmail = normalizeEmail(email);
@@ -159,8 +163,8 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalStateException("User not found"));
 
         String otp = generateOtp();
-        user.setOtpCode(otp);
-        user.setOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
+        user.setResetOtpCode(otp);
+        user.setResetOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
         userRepository.save(user);
 
         emailService.sendHtmlEmail(
@@ -177,14 +181,16 @@ public class AuthService {
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new IllegalStateException("User not found"));
 
-        if (user.getOtpCode() == null || !user.getOtpCode().equals(request.getOtp()))
+        String submittedOtp = request.getOtp() == null ? null : request.getOtp().trim();
+
+        if (submittedOtp == null || user.getResetOtpCode() == null || !submittedOtp.equals(user.getResetOtpCode()))
             throw new IllegalStateException("Invalid OTP");
-        if (user.getOtpExpiry() == null || user.getOtpExpiry().isBefore(LocalDateTime.now()))
+        if (user.getResetOtpExpiry() == null || user.getResetOtpExpiry().isBefore(LocalDateTime.now()))
             throw new IllegalStateException("OTP expired");
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        user.setOtpCode(null);
-        user.setOtpExpiry(null);
+        user.setResetOtpCode(null);
+        user.setResetOtpExpiry(null);
         userRepository.save(user);
 
         emailService.sendHtmlEmail(
@@ -194,19 +200,20 @@ public class AuthService {
         );
     }
 
+    /* =========================
+       Change Password (authenticated)
+       ========================= */
     public void changePassword(User user, ChangePasswordRequest request) {
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new WrongCurrentPasswordException();
         }
-
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
-
         emailService.sendPasswordChangedNotification(user.getEmail(), user.getUsername());
     }
 
     /* =========================
-       OTP utilities
+       Resend OTP (EMAIL VERIFICATION)
        ========================= */
     public boolean resendOtp(String email) {
         String normalizedEmail = normalizeEmail(email);
@@ -214,15 +221,19 @@ public class AuthService {
         if (optionalUser.isEmpty()) return false;
 
         User user = optionalUser.get();
+
         String otp = generateOtp();
-        user.setOtpCode(otp);
-        user.setOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
+        user.setEmailOtpCode(otp);
+        user.setEmailOtpExpiry(LocalDateTime.now().plusMinutes(otpProperties.getExpiryMinutes()));
         userRepository.save(user);
 
         emailService.sendOtpEmail(user.getEmail(), otp);
         return true;
     }
 
+    /* =========================
+       Helpers
+       ========================= */
     private String generateOtp() {
         Random random = new Random();
         int otpInt = 100000 + random.nextInt(900000); // 6-digit OTP

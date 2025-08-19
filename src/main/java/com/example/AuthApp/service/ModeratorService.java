@@ -10,6 +10,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.AccessDeniedException;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -18,7 +20,7 @@ public class ModeratorService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "username","email","phoneNumber","firstName","lastName",
-            "region","department","dateOfBirth","enabled"
+            "region","department","dateOfBirth","enabled","twoFactorEnabled"
     );
 
     private final UserRepository userRepository;
@@ -55,12 +57,12 @@ public class ModeratorService {
     /* =========================
        Update user if target has ROLE_USER
        ========================= */
-    public void updateUserIfRoleUser(String email, UpdateProfileRequest request) {
+    public void updateUserIfRoleUser(String email, UpdateProfileRequest request) throws AccessDeniedException {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         if (user.getRole() != Role.ROLE_USER) {
-            throw new RuntimeException("Access Denied: Cannot modify users with higher roles");
+            throw new AccessDeniedException("Cannot modify users with higher roles");
         }
 
         // Username (enforce uniqueness if changed)
@@ -96,12 +98,12 @@ public class ModeratorService {
     /* =========================
        Delete user if target has ROLE_USER
        ========================= */
-    public void deleteUserIfRoleUser(String email) {
+    public void deleteUserIfRoleUser(String email) throws AccessDeniedException {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         if (user.getRole() != Role.ROLE_USER) {
-            throw new RuntimeException("Access Denied: Cannot delete users with higher roles");
+            throw new AccessDeniedException("Cannot delete users with higher roles");
         }
 
         userRepository.delete(user);
@@ -111,8 +113,15 @@ public class ModeratorService {
        Create user (forced ROLE_USER)
        ========================= */
     public void createUserByModerator(CreateUserRequest request) {
-        final String username = request.getUsername().trim();
-        final String normEmail = normalizeEmail(request.getEmail());
+        final String username   = requireNotBlank(request.getUsername(), "Username is required").trim();
+        final String normEmail  = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
+        final String password   = requireNotBlank(request.getPassword(), "Password is required");
+        final String phone      = requireNotBlank(request.getPhoneNumber(), "Phone number is required");
+        final String firstName  = requireNotBlank(request.getFirstName(), "First name is required");
+        final String lastName   = requireNotBlank(request.getLastName(), "Last name is required");
+        final String region     = requireNotBlank(request.getRegion(), "Region is required");
+        final String department = requireNotBlank(request.getDepartment(), "Department is required");
+        final LocalDate dob     = Objects.requireNonNull(request.getDateOfBirth(), "Date of birth is required");
 
         if (userRepository.existsByEmailIgnoreCase(normEmail)) {
             throw new IllegalArgumentException("Email already exists");
@@ -120,28 +129,29 @@ public class ModeratorService {
         if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new IllegalArgumentException("Username already exists");
         }
-        if (request.getPhoneNumber() != null && userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+        if (userRepository.existsByPhoneNumber(phone)) {
             throw new IllegalArgumentException("Phone number already exists");
         }
 
         User u = new User();
         u.setUsername(username);
         u.setEmail(normEmail);
-        u.setPhoneNumber(request.getPhoneNumber());
-        u.setPassword(passwordEncoder.encode(request.getPassword()));
+        u.setPhoneNumber(phone);
+        u.setPassword(passwordEncoder.encode(password));
 
-        // Extended profile (optional)
-        u.setFirstName(request.getFirstName());
-        u.setLastName(request.getLastName());
-        u.setRegion(request.getRegion());
-        u.setDepartment(request.getDepartment());
-        u.setDateOfBirth(request.getDateOfBirth());
+        // Required profile fields
+        u.setFirstName(firstName);
+        u.setLastName(lastName);
+        u.setRegion(region);
+        u.setDepartment(department);
+        u.setDateOfBirth(dob);
 
         // Moderator can only create ROLE_USER
         u.setRole(Role.ROLE_USER);
-        u.setEnabled(true);     // set to false + OTP if you require verification
-        u.setOtpCode(null);
-        u.setOtpExpiry(null);
+        u.setEnabled(true);          // set to false + email verification if your policy requires it
+        u.setTwoFactorEnabled(false);
+
+        // DO NOT touch any OTP fields here (email/twoFactor/reset)
 
         userRepository.save(u);
     }
@@ -162,11 +172,15 @@ public class ModeratorService {
                 u.getRole(),
                 u.isTwoFactorEnabled()
         );
-        // If your UserProfileDto constructor differs, adjust accordingly.
     }
 
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
+    }
+
+    private static String requireNotBlank(String s, String message) {
+        if (s == null || s.isBlank()) throw new IllegalArgumentException(message);
+        return s;
     }
 
     private String normalizeEmail(String email) {
