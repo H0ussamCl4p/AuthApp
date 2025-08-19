@@ -51,6 +51,7 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
                                 "/api/auth/resend-otp",
+                                "/api/auth/change-password",
                                 // Swagger / ReDoc
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

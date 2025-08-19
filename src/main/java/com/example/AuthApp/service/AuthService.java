@@ -2,6 +2,7 @@ package com.example.AuthApp.service;
 
 import com.example.AuthApp.config.OtpProperties;
 import com.example.AuthApp.dto.*;
+import com.example.AuthApp.exception.WrongCurrentPasswordException;
 import com.example.AuthApp.model.RefreshToken;
 import com.example.AuthApp.model.Role;
 import com.example.AuthApp.model.User;
@@ -194,8 +195,9 @@ public class AuthService {
     }
 
     public void changePassword(User user, ChangePasswordRequest request) {
-        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword()))
-            throw new IllegalArgumentException("Current password is incorrect");
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new WrongCurrentPasswordException();
+        }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
