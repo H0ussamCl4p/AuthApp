@@ -38,7 +38,8 @@ public class UserService {
                 user.getRegion(),
                 user.getDepartment(),
                 user.getDateOfBirth(),
-                user.getRole()
+                user.getRole(),
+                user.isTwoFactorEnabled()
         );
     }
 
@@ -91,7 +92,7 @@ public class UserService {
             throw new AccessDeniedException("Cannot modify users with higher roles");
         }
 
-        // same logic as updateUserProfile (kept inline for clarity)
+        // same logic as updateUserProfile
         if (notBlank(request.getUsername())) {
             String newUsername = request.getUsername().trim();
             if (!newUsername.equalsIgnoreCase(user.getUsername())
@@ -151,9 +152,10 @@ public class UserService {
 
         // Moderator can only create ROLE_USER
         user.setRole(Role.ROLE_USER);
-        user.setEnabled(true);        // created active; change to false + OTP if you require verification
+        user.setEnabled(true);        // created active; switch to OTP if you require verification
         user.setOtpCode(null);
         user.setOtpExpiry(null);
+        // 2FA remains default false (from entity)
 
         userRepository.save(user);
     }
@@ -170,6 +172,21 @@ public class UserService {
         }
 
         userRepository.delete(user);
+    }
+
+    /* =========================
+       Two-factor toggle (for current user)
+       ========================= */
+    public void updateTwoFactor(User user, boolean enabled) {
+        user.setTwoFactorEnabled(enabled);
+
+        // If turning 2FA off, clear any leftover OTP state
+        if (!enabled) {
+            user.setOtpCode(null);
+            user.setOtpExpiry(null);
+        }
+
+        userRepository.save(user);
     }
 
     /* =========================

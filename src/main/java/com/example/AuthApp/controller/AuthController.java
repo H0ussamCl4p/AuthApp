@@ -2,7 +2,6 @@ package com.example.AuthApp.controller;
 
 import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.User;
-import com.example.AuthApp.repository.UserRepository;
 import com.example.AuthApp.service.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -10,7 +9,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
@@ -23,21 +21,23 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
-    private final UserRepository userRepository;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final OtpService otpService;
     private final EmailService emailService;
     private final RefreshTokenService refreshTokenService;
+    private final UserService userService;
+    private final com.example.AuthApp.repository.UserRepository userRepository;
 
     public AuthController(
             AuthService authService,
-            UserRepository userRepository,
+            com.example.AuthApp.repository.UserRepository userRepository,
             JwtService jwtService,
             AuthenticationManager authenticationManager,
             OtpService otpService,
             EmailService emailService,
-            RefreshTokenService refreshTokenService
+            RefreshTokenService refreshTokenService,
+            UserService userService
     ) {
         this.authService = authService;
         this.userRepository = userRepository;
@@ -46,6 +46,7 @@ public class AuthController {
         this.otpService = otpService;
         this.emailService = emailService;
         this.refreshTokenService = refreshTokenService;
+        this.userService = userService;
     }
 
     /* =========================
@@ -58,7 +59,6 @@ public class AuthController {
                 .body(Map.of("message", "Registration received. OTP sent to your email for verification."));
     }
 
-    // Email verification (after register)
     @PostMapping("/verify")
     public ResponseEntity<Map<String, String>> verify(@Valid @RequestBody VerifyRequest request) {
         String message = authService.verifyOtp(request.getEmail(), request.getOtp());
@@ -66,30 +66,36 @@ public class AuthController {
     }
 
     /* =========================
-       Login (password) -> issue one-time OTP by email
-       Then /verify-otp -> exchange OTP for tokens
+       Login → OTP only if 2FA enabled
        ========================= */
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody AuthRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest request) {
+        try {
+            var auth = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+            );
+            var user = ((CustomUserDetails) auth.getPrincipal()).getUser();
 
-        // Principal should be your CustomUserDetails (mapped from DB user)
-        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
-        User user = userDetails.getUser();
+            if (user.isTwoFactorEnabled()) {
+                String otp = otpService.generateOtp(user);
+                emailService.sendOtpEmail(user.getEmail(), otp);
+                return ResponseEntity.ok(Map.of(
+                        "otpRequired", true,
+                        "email", user.getEmail(),
+                        "message", "OTP sent to email"
+                ));
+            }
 
-        // Generate and send OTP for 2FA
-        String otp = otpService.generateOtp(user);
-        emailService.sendOtpEmail(user.getEmail(), otp);
+            String access = jwtService.generateAccessToken(user);
+            String refresh = refreshTokenService.createRefreshToken(user).getToken();
+            return ResponseEntity.ok(new LoginResponse(access, refresh));
 
-        return ResponseEntity.ok(Map.of(
-                "message", "OTP sent to email",
-                "email", user.getEmail()
-        ));
+        } catch (org.springframework.security.core.AuthenticationException ex) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Invalid email or password"));
+        }
     }
 
-    // Verify login OTP and return tokens
     @PostMapping("/verify-otp")
     public ResponseEntity<?> verifyLoginOtp(@Valid @RequestBody OtpVerificationRequest request) {
         User user = userRepository.findByEmailIgnoreCase(request.getEmail())
@@ -107,47 +113,36 @@ public class AuthController {
     }
 
     /* =========================
-       Protected sample endpoint
-       ========================= */
-    @GetMapping("/protected")
-    public String protectedEndpoint() {
-        return "Access to protected resource granted!";
-    }
-
-    /* =========================
-       Refresh tokens
+       Token refresh (two styles)
        ========================= */
 
-    // Option A: refresh via Authorization: Bearer <refreshToken>
+    // Authorization: Bearer <refreshToken>
     @PostMapping("/refresh-token")
-    public ResponseEntity<LoginResponse> refreshTokenFromHeader(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+    public ResponseEntity<LoginResponse> refreshTokenFromHeader(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
-        String refreshToken = authHeader.substring(7);
-        LoginResponse rotated = authService.refreshToken(refreshToken); // rotates & returns new pair
+        String refreshToken = authHeader.substring(7).trim();
+        LoginResponse rotated = authService.refreshToken(refreshToken);
         return ResponseEntity.ok(rotated);
     }
 
-    // Option B: refresh via body
+    // { "refreshToken": "<...>" }
     @PostMapping("/refresh")
     public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshRequest request) {
-        LoginResponse response = authService.refreshToken(request.getRefreshToken());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(authService.refreshToken(request.getRefreshToken()));
     }
 
-    /* =========================
-       Logout (invalidate refresh token)
-       ========================= */
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@RequestBody Map<String, String> request) {
-        String refreshToken = request.get("refreshToken");
-        authService.logout(refreshToken);
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody RefreshRequest request) {
+        authService.logout(request.getRefreshToken());
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
     /* =========================
-       Password reset (via OTP)
+       Password reset (OTP)
        ========================= */
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
@@ -175,8 +170,30 @@ public class AuthController {
     }
 
     /* =========================
-       Role-guarded sample endpoints
+       2FA toggle for current user
        ========================= */
+    @PutMapping("/me/two-factor")
+    public ResponseEntity<Map<String, String>> updateTwoFactor(
+            @RequestBody TwoFactorRequest request,
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        User current = principal.getUser();
+        userService.updateTwoFactor(current, request.isEnabled());
+        return ResponseEntity.ok(Map.of(
+                "message", request.isEnabled()
+                        ? "Two-factor authentication enabled"
+                        : "Two-factor authentication disabled"
+        ));
+    }
+
+    /* =========================
+       Sample protected + role-guarded endpoints
+       ========================= */
+    @GetMapping("/protected")
+    public String protectedEndpoint() {
+        return "Access to protected resource granted!";
+    }
+
     @PreAuthorize("hasRole('ROOT')")
     @GetMapping("/root-only")
     public ResponseEntity<String> rootEndpoint() {
@@ -199,16 +216,5 @@ public class AuthController {
     @GetMapping("/user-only")
     public ResponseEntity<String> userEndpoint() {
         return ResponseEntity.ok("User access granted");
-    }
-
-    /* =========================
-       Resend OTP (registration)
-       ========================= */
-    @PostMapping("/resend-otp")
-    public ResponseEntity<Map<String, String>> resendOtp(@Valid @RequestBody ResendOtpRequest request) {
-        boolean success = authService.resendOtp(request.getEmail());
-        return success
-                ? ResponseEntity.ok(Map.of("message", "OTP resent successfully."))
-                : ResponseEntity.badRequest().body(Map.of("error", "User not found or already verified."));
     }
 }

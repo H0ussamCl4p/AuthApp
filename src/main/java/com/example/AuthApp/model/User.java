@@ -22,8 +22,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class User {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false, length = 50)
@@ -32,7 +31,7 @@ public class User {
     @Column(nullable = false, length = 255)
     private String email;
 
-    // Store the **hashed** password here (keep the name if other code relies on it)
+    // Hashed password
     @Column(nullable = false, length = 255)
     private String password;
 
@@ -54,13 +53,18 @@ public class User {
     @Column(nullable = false)
     private LocalDate dateOfBirth;
 
-    private boolean enabled = false; // Account activation via email/OTP
+    // Email/OTP verification for account activation
+    @Column(nullable = false)
+    private boolean enabled = false;
 
     private String otpCode;
-
     private LocalDateTime otpExpiry;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private Role role = Role.ROLE_USER; // Default role
+    private Role role = Role.ROLE_USER;
+
+    // 🔐 Optional 2FA (off by default)
+    @Column(name = "two_factor_enabled", nullable = false)
+    private boolean twoFactorEnabled = false;
 }

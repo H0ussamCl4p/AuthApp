@@ -159,7 +159,8 @@ public class ModeratorService {
                 u.getRegion(),
                 u.getDepartment(),
                 u.getDateOfBirth(),
-                u.getRole()
+                u.getRole(),
+                u.isTwoFactorEnabled()
         );
         // If your UserProfileDto constructor differs, adjust accordingly.
     }

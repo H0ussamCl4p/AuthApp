@@ -176,7 +176,8 @@ public class AdminService {
                 u.getRegion(),
                 u.getDepartment(),
                 u.getDateOfBirth(),
-                u.getRole()
+                u.getRole(),
+                u.isTwoFactorEnabled()
         );
     }
 

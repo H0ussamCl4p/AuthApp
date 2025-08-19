@@ -24,4 +24,7 @@ public class UserProfileDto {
     private LocalDate dateOfBirth;
 
     private Role role;
+
+    // ✅ Add this flag so the profile shows 2FA status
+    private boolean twoFactorEnabled;
 }

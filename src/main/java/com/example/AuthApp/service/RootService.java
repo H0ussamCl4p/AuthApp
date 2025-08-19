@@ -154,7 +154,8 @@ public class RootService {
                 u.getRegion(),
                 u.getDepartment(),
                 u.getDateOfBirth(),
-                u.getRole()
+                u.getRole(),
+                u.isTwoFactorEnabled()
         );
     }
 
