@@ -10,12 +10,14 @@ import com.example.AuthApp.repository.UserRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class RootService {
 
     private final UserRepository userRepository;
@@ -45,6 +47,7 @@ public class RootService {
     /* =========================
        Create user (ROOT can assign ANY role)
        ========================= */
+    @Transactional
     public void createUserByRoot(CreateUserRequest request, Role role) {
         final String username   = requireNotBlank(request.getUsername(), "Username is required").trim();
         final String email      = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
@@ -81,10 +84,10 @@ public class RootService {
         user.setDateOfBirth(dob);
 
         user.setRole(role);        // ROOT can assign any role
-        user.setEnabled(true);     // Enabled by default; switch policy if you want email verification
+        user.setEnabled(true);     // Enabled by default; switch to email verification if you prefer
         user.setTwoFactorEnabled(false);
 
-        // Do NOT touch OTP fields (email/twoFactor/reset) here
+        // Do NOT touch OTP fields here
 
         userRepository.save(user);
     }
@@ -92,6 +95,7 @@ public class RootService {
     /* =========================
        Update user profile (by email, case-insensitive)
        ========================= */
+    @Transactional
     public void updateUserByRoot(String email, UpdateProfileRequest request) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -129,6 +133,7 @@ public class RootService {
     /* =========================
        Update role (ROOT can assign ANY role)
        ========================= */
+    @Transactional
     public void updateUserRoleByRoot(String email, UpdateRoleRequest request) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -143,10 +148,13 @@ public class RootService {
     /* =========================
        Delete user (any role)
        ========================= */
+    @Transactional
     public void deleteUserByRoot(String email) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
+        // Children (refresh tokens) will be removed via
+        // @OneToMany(mappedBy="user", cascade=REMOVE, orphanRemoval=true) on User
         userRepository.delete(user);
     }
 

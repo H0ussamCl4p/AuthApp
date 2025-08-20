@@ -1,12 +1,16 @@
 package com.example.AuthApp.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(
@@ -67,14 +71,19 @@ public class User {
 
     // Email verification
     private String emailOtpCode;
-    private java.time.LocalDateTime emailOtpExpiry;
+    private LocalDateTime emailOtpExpiry;
 
     // 2FA after login
     private String twoFactorOtpCode;
-    private java.time.LocalDateTime twoFactorOtpExpiry;
+    private LocalDateTime twoFactorOtpExpiry;
 
     // Password reset
     private String resetOtpCode;
-    private java.time.LocalDateTime resetOtpExpiry;
+    private LocalDateTime resetOtpExpiry;
 
+    // 🔄 Refresh tokens (cascade delete + orphan removal)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @JsonIgnore
+    @ToString.Exclude
+    private List<RefreshToken> refreshTokens = new ArrayList<>();
 }

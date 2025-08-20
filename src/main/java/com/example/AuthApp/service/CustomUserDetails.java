@@ -1,20 +1,20 @@
 package com.example.AuthApp.service;
 
 import com.example.AuthApp.model.User;
-import com.example.AuthApp.model.Role;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 public class CustomUserDetails implements UserDetails {
 
     private final User user;
 
     public CustomUserDetails(User user) {
-        this.user = user;
+        this.user = Objects.requireNonNull(user);
     }
 
     public User getUser() {
@@ -23,8 +23,9 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        Role role = user.getRole(); // ✅ Access the role from the user object
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        // Your Role enum values are already like ROLE_USER / ROLE_ADMIN / ROLE_ROOT
+        String roleName = (user.getRole() != null) ? user.getRole().name() : "ROLE_USER";
+        return List.of(new SimpleGrantedAuthority(roleName)); // <-- no extra "ROLE_" prefix
     }
 
     @Override
@@ -34,7 +35,8 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public String getUsername() {
-        return user.getEmail(); // Or user.getUsername(), depending on your login
+        // Use email as username for authentication (matches your login flow)
+        return user.getEmail();
     }
 
     @Override
