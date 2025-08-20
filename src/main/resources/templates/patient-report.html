@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <style>
+        body { font-family: "DejaVu Sans", sans-serif; }
+        h1 { margin: 0 0 6px 0; }
+        .muted { color: #555; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #aaa; padding: 6px; font-size: 12px; }
+        th { text-align: left; }
+    </style>
+</head>
+<body>
+<h1>Patient Report</h1>
+<div class="muted" th:text="${p.firstName} + ' ' + ${p.lastName}"></div>
+<div><b>DOB:</b> <span th:text="${p.dateOfBirth}"></span> |
+    <b>Gender:</b> <span th:text="${p.gender}"></span></div>
+<div><b>CIN:</b> <span th:text="${p.cin}"></span> |
+    <b>Passport:</b> <span th:text="${p.passport}"></span></div>
+<div><b>Address:</b> <span th:text="${p.address}"></span></div>
+
+<h3>Vaccinations</h3>
+<table>
+    <thead>
+    <tr>
+        <th>Dose</th><th>Vaccine</th><th>Status</th>
+        <th>Center</th><th>Scheduled</th><th>Done On</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="v : ${vaccinations}">
+        <td th:text="${v.doseNumber}"></td>
+        <td th:text="${v.vaccine.name}"></td>
+        <td th:text="${v.status}"></td>
+        <td th:text="${v.center.name}"></td>
+        <td th:text="${v.scheduledDate}"></td>
+        <td th:text="${v.administeredDate}"></td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

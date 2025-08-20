@@ -29,7 +29,7 @@ public class SecurityConfig {
     public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter,
                           CustomUserDetailsService userDetailsService) {
         this.jwtAuthFilter = jwtAuthFilter;
-        this.userDetailsService = userDetailsService; // provided by @Service on the class
+        this.userDetailsService = userDetailsService;
     }
 
     @Bean
@@ -39,37 +39,46 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Public endpoints
+                        // ----- Public endpoints
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/verify",
                                 "/api/auth/login",
                                 "/api/auth/verify-otp",
-                                "/api/auth/refresh",         // body-based refresh
-                                "/api/auth/refresh-token",   // header-based refresh (add this)
+                                "/api/auth/refresh",
+                                "/api/auth/refresh-token",
                                 "/api/auth/logout",
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
                                 "/api/auth/resend-otp",
                                 "/api/auth/change-password",
-                                // Swagger / ReDoc
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/redoc/**",
-                                "/redoc",
-                                "/webjars/**",
-                                "/favicon.ico",
-                                // Health / error
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+                                "/redoc/**", "/redoc",
+                                "/webjars/**", "/favicon.ico",
                                 "/actuator/health",
                                 "/error"
                         ).permitAll()
-                        // Allow preflight
+                        // Preflight CORS
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Everything else requires auth
+
+                        // ----- 🔒 Vaccination module (staff only)
+// Vaccines: reads for all staff, writes only ADMIN/ROOT
+                                .requestMatchers(HttpMethod.GET, "/api/vaccines/**")
+                                .hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
+                                .requestMatchers("/api/vaccines/**")
+                                .hasAnyRole("ADMIN","ROOT")
+
+// Keep the others as you had:
+                                .requestMatchers(
+                                        "/api/patients/**",
+                                        "/api/vaccinations/**",
+                                        "/api/reports/**",
+                                        "/api/centers/**"
+                                ).hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
+
+                        // Everything else
                         .anyRequest().authenticated()
                 )
-                // Return JSON on 401/403 (optional but nice for SPA)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> {
                             res.setStatus(401);
@@ -106,7 +115,7 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-    // ✅ Role Hierarchy
+    // ✅ Role Hierarchy (optional: include MODERATOR)
     @Bean
     public RoleHierarchy roleHierarchy() {
         RoleHierarchyImpl hierarchy = new RoleHierarchyImpl();
@@ -117,7 +126,6 @@ public class SecurityConfig {
         return hierarchy;
     }
 
-    // ✅ Integrate role hierarchy into method security expressions
     @Bean
     public DefaultMethodSecurityExpressionHandler methodSecurityExpressionHandler(RoleHierarchy roleHierarchy) {
         DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
