@@ -29,7 +29,6 @@ public class AuthController {
     private final EmailService emailService;
     private final RefreshTokenService refreshTokenService;
     private final UserService userService;
-    private final ModeratorService moderatorService;
     private final com.example.AuthApp.repository.UserRepository userRepository;
 
     public AuthController(
@@ -40,8 +39,7 @@ public class AuthController {
             OtpService otpService,
             EmailService emailService,
             RefreshTokenService refreshTokenService,
-            UserService userService,
-            ModeratorService moderatorService
+            UserService userService
     ) {
         this.authService = authService;
         this.userRepository = userRepository;
@@ -51,7 +49,6 @@ public class AuthController {
         this.emailService = emailService;
         this.refreshTokenService = refreshTokenService;
         this.userService = userService;
-        this.moderatorService = moderatorService;
     }
 
     /* =========================
@@ -270,43 +267,5 @@ public class AuthController {
     @GetMapping("/user-only")
     public ResponseEntity<String> userEndpoint() {
         return ResponseEntity.ok("User access granted");
-    }
-
-    /* =========================
-       Moderator endpoints (ROLE_USER targets only)
-       ========================= */
-
-    @PreAuthorize("hasAnyRole('MODERATOR','ADMIN','ROOT')")
-    @GetMapping("/moderator/users")
-    public ResponseEntity<?> listUsersForModerator(
-            @RequestParam(defaultValue = "username") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction
-    ) {
-        return ResponseEntity.ok(moderatorService.getUsersOnlySorted(sortBy, direction));
-    }
-
-    @PreAuthorize("hasAnyRole('MODERATOR','ADMIN','ROOT')")
-    @PostMapping("/moderator/users")
-    public ResponseEntity<?> createUserByModerator(@Valid @RequestBody CreateUserRequest request) {
-        moderatorService.createUserByModerator(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "User created"));
-    }
-
-    @PreAuthorize("hasAnyRole('MODERATOR','ADMIN','ROOT')")
-    @PutMapping("/moderator/users/{email}")
-    public ResponseEntity<?> updateUserAsModerator(
-            @PathVariable String email,
-            @Valid @RequestBody UpdateProfileRequest request
-    ) throws AccessDeniedException { // Option B: declare the checked exception
-        moderatorService.updateUserIfRoleUser(email, request);
-        return ResponseEntity.ok(Map.of("message", "User updated"));
-    }
-
-    @PreAuthorize("hasAnyRole('MODERATOR','ADMIN','ROOT')")
-    @DeleteMapping("/moderator/users/{email}")
-    public ResponseEntity<?> deleteUserAsModerator(@PathVariable String email)
-            throws AccessDeniedException { // Option B: declare the checked exception
-        moderatorService.deleteUserIfRoleUser(email);
-        return ResponseEntity.noContent().build();
     }
 }

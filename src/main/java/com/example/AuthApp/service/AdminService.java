@@ -9,12 +9,14 @@ import com.example.AuthApp.repository.UserRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class AdminService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
@@ -31,7 +33,7 @@ public class AdminService {
     }
 
     /* =========================
-       List users (USER/MODERATOR) with safe sorting
+       List users (ROLE_USER only) with safe sorting
        ========================= */
     public Map<String, Object> getAllUsersSorted(String sortBy, String direction) {
         String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "username";
@@ -40,7 +42,7 @@ public class AdminService {
                 : Sort.by(safeSortBy).ascending();
 
         List<User> filteredUsers = userRepository.findAll(sort).stream()
-                .filter(u -> u.getRole() == Role.ROLE_USER || u.getRole() == Role.ROLE_MODERATOR)
+                .filter(u -> u.getRole() == Role.ROLE_USER)
                 .toList();
 
         List<UserProfileDto> userDtos = filteredUsers.stream()
@@ -54,18 +56,13 @@ public class AdminService {
     }
 
     /* =========================
-       Create user (USER or MODERATOR)
+       Create user (forced ROLE_USER)
        ========================= */
+    @Transactional
     public void createUser(CreateUserRequest request) {
-        // Normalize / trim inputs
-        final String username = requireNotBlank(request.getUsername(), "Username is required").trim();
-        final String email = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
+        final String username    = requireNotBlank(request.getUsername(), "Username is required").trim();
+        final String email       = normalizeEmail(requireNotBlank(request.getEmail(), "Email is required"));
         final String rawPassword = requireNotBlank(request.getPassword(), "Password is required");
-
-        // Allowed roles only
-        if (request.getRole() != Role.ROLE_USER && request.getRole() != Role.ROLE_MODERATOR) {
-            throw new IllegalArgumentException("Admin can only create users with role USER or MODERATOR");
-        }
 
         // Uniqueness checks
         if (userRepository.existsByUsernameIgnoreCase(username)) {
@@ -78,7 +75,7 @@ public class AdminService {
             throw new IllegalArgumentException("Phone number already exists");
         }
 
-        // Validate required profile fields to satisfy @Column(nullable=false)
+        // Required profile fields to satisfy @Column(nullable=false)
         String firstName   = requireNotBlank(request.getFirstName(), "First name is required");
         String lastName    = requireNotBlank(request.getLastName(), "Last name is required");
         String region      = requireNotBlank(request.getRegion(), "Region is required");
@@ -90,7 +87,6 @@ public class AdminService {
         u.setEmail(email);
         u.setPhoneNumber(request.getPhoneNumber());
         u.setPassword(passwordEncoder.encode(rawPassword));
-        u.setRole(request.getRole());
 
         // Required profile fields
         u.setFirstName(firstName);
@@ -99,25 +95,30 @@ public class AdminService {
         u.setDepartment(department);
         u.setDateOfBirth(dob);
 
-        // Admin-created accounts are enabled by default
+        // Admin can only create ROLE_USER (ignore any role in request)
+        u.setRole(Role.ROLE_USER);
+
+        // Enabled by default; adjust if you want email verification
         u.setEnabled(true);
-
-        // Do NOT touch OTP fields here (emailOtpCode, twoFactorOtpCode, resetOtpCode) — they are purpose-specific.
-
-        // 2FA default (off)
         u.setTwoFactorEnabled(false);
 
         userRepository.save(u);
     }
 
     /* =========================
-       Update user profile (by email)
+       Update user profile (ROLE_USER only)
        ========================= */
+    @Transactional
     public void updateUserProfile(String email, UpdateProfileRequest request) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        // username change (ensure uniqueness)
+        // Admin may only modify ROLE_USER accounts
+        if (user.getRole() != Role.ROLE_USER) {
+            throw new IllegalArgumentException("Cannot modify user with role: " + user.getRole());
+        }
+
+        // username (ensure uniqueness if changed)
         if (notBlank(request.getUsername())) {
             String newUsername = request.getUsername().trim();
             if (!newUsername.equalsIgnoreCase(user.getUsername())
@@ -127,7 +128,7 @@ public class AdminService {
             user.setUsername(newUsername);
         }
 
-        // phone change (ensure uniqueness)
+        // phone (ensure uniqueness if changed)
         if (notBlank(request.getPhoneNumber())) {
             String newPhone = request.getPhoneNumber();
             if (!newPhone.equals(user.getPhoneNumber())
@@ -137,7 +138,7 @@ public class AdminService {
             user.setPhoneNumber(newPhone);
         }
 
-        // other profile fields (optional partial updates)
+        // other optional profile fields
         if (notBlank(request.getFirstName()))   user.setFirstName(request.getFirstName());
         if (notBlank(request.getLastName()))    user.setLastName(request.getLastName());
         if (notBlank(request.getRegion()))      user.setRegion(request.getRegion());
@@ -148,28 +149,31 @@ public class AdminService {
     }
 
     /* =========================
-       Update user role (by email)
+       Update user role (only to ROLE_USER)
        ========================= */
+    @Transactional
     public void updateUserRole(String email, Role newRole) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        if (newRole != Role.ROLE_USER && newRole != Role.ROLE_MODERATOR) {
-            throw new IllegalArgumentException("Admin can only assign roles USER or MODERATOR");
+        // Admin cannot elevate or assign non-USER roles
+        if (newRole != Role.ROLE_USER) {
+            throw new IllegalArgumentException("Admin can only assign role USER");
         }
 
-        user.setRole(newRole);
+        user.setRole(Role.ROLE_USER);
         userRepository.save(user);
     }
 
     /* =========================
-       Delete user (USER/MODERATOR only)
+       Delete user (ROLE_USER only)
        ========================= */
+    @Transactional
     public void deleteUser(String email) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        if (user.getRole() != Role.ROLE_USER && user.getRole() != Role.ROLE_MODERATOR) {
+        if (user.getRole() != Role.ROLE_USER) {
             throw new IllegalArgumentException("Cannot delete user with role: " + user.getRole());
         }
 

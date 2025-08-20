@@ -112,8 +112,7 @@ public class SecurityConfig {
         RoleHierarchyImpl hierarchy = new RoleHierarchyImpl();
         hierarchy.setHierarchy("""
             ROLE_ROOT > ROLE_ADMIN
-            ROLE_ADMIN > ROLE_MODERATOR
-            ROLE_MODERATOR > ROLE_USER
+            ROLE_ADMIN > ROLE_USER
         """);
         return hierarchy;
     }
