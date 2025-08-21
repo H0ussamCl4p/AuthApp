@@ -35,47 +35,26 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                .cors(cors -> {}) // use CorsConfigurationSource bean
+                .cors(cors -> {}) // 👈 uses CorsConfig.corsConfigurationSource()
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // ----- Public endpoints
+                        // Public
                         .requestMatchers(
-                                "/api/auth/register",
-                                "/api/auth/verify",
-                                "/api/auth/login",
-                                "/api/auth/verify-otp",
-                                "/api/auth/refresh",
-                                "/api/auth/refresh-token",
-                                "/api/auth/logout",
-                                "/api/auth/forgot-password",
-                                "/api/auth/reset-password",
-                                "/api/auth/resend-otp",
-                                "/api/auth/change-password",
-                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
-                                "/redoc/**", "/redoc",
-                                "/webjars/**", "/favicon.ico",
-                                "/actuator/health",
-                                "/error"
+                                "/api/auth/register","/api/auth/verify","/api/auth/login","/api/auth/verify-otp",
+                                "/api/auth/refresh","/api/auth/refresh-token","/api/auth/logout",
+                                "/api/auth/forgot-password","/api/auth/reset-password","/api/auth/resend-otp","/api/auth/change-password",
+                                "/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html",
+                                "/redoc/**","/redoc","/webjars/**","/favicon.ico","/actuator/health","/error"
                         ).permitAll()
                         // Preflight CORS
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
-                        // ----- 🔒 Vaccination module (staff only)
-// Vaccines: reads for all staff, writes only ADMIN/ROOT
-                                .requestMatchers(HttpMethod.GET, "/api/vaccines/**")
-                                .hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
-                                .requestMatchers("/api/vaccines/**")
-                                .hasAnyRole("ADMIN","ROOT")
-
-// Keep the others as you had:
-                                .requestMatchers(
-                                        "/api/patients/**",
-                                        "/api/vaccinations/**",
-                                        "/api/reports/**",
-                                        "/api/centers/**"
-                                ).hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
-
+                        // Vaccines: reads for all staff, writes ADMIN/ROOT
+                        .requestMatchers(HttpMethod.GET, "/api/vaccines/**").hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
+                        .requestMatchers("/api/vaccines/**").hasAnyRole("ADMIN","ROOT")
+                        // Other modules (staff)
+                        .requestMatchers("/api/patients/**","/api/vaccinations/**","/api/reports/**","/api/centers/**")
+                        .hasAnyRole("USER","MODERATOR","ADMIN","ROOT")
                         // Everything else
                         .anyRequest().authenticated()
                 )
@@ -99,36 +78,31 @@ public class SecurityConfig {
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+        var authProvider = new DaoAuthenticationProvider();
         authProvider.setUserDetailsService(userDetailsService);
         authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;
     }
 
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    @Bean public PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
+    @Bean public AuthenticationManager authenticationManager(AuthenticationConfiguration cfg) throws Exception {
+        return cfg.getAuthenticationManager();
     }
 
-    @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
-        return config.getAuthenticationManager();
-    }
-
-    // ✅ Role Hierarchy (optional: include MODERATOR)
     @Bean
     public RoleHierarchy roleHierarchy() {
-        RoleHierarchyImpl hierarchy = new RoleHierarchyImpl();
+        var hierarchy = new RoleHierarchyImpl();
         hierarchy.setHierarchy("""
-            ROLE_ROOT > ROLE_ADMIN
-            ROLE_ADMIN > ROLE_USER
-        """);
+      ROLE_ROOT > ROLE_ADMIN
+      ROLE_ADMIN > ROLE_MODERATOR
+      ROLE_MODERATOR > ROLE_USER
+    """);
         return hierarchy;
     }
 
     @Bean
     public DefaultMethodSecurityExpressionHandler methodSecurityExpressionHandler(RoleHierarchy roleHierarchy) {
-        DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
+        var handler = new DefaultMethodSecurityExpressionHandler();
         handler.setRoleHierarchy(roleHierarchy);
         return handler;
     }

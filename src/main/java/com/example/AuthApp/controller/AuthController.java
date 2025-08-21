@@ -4,8 +4,11 @@ import com.example.AuthApp.dto.*;
 import com.example.AuthApp.model.OtpPurpose;
 import com.example.AuthApp.model.User;
 import com.example.AuthApp.service.*;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -14,7 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.file.AccessDeniedException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
@@ -71,7 +74,7 @@ public class AuthController {
        Login → OTP only if 2FA enabled
        ========================= */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest request, HttpServletResponse response) {
         try {
             var auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
@@ -90,6 +93,9 @@ public class AuthController {
 
             String access = jwtService.generateAccessToken(user);
             String refresh = refreshTokenService.createRefreshToken(user).getToken();
+
+            setAccessCookie(response, access); // 👈 set HttpOnly cookie
+
             return ResponseEntity.ok(new LoginResponse(access, refresh));
 
         } catch (org.springframework.security.core.AuthenticationException ex) {
@@ -141,7 +147,8 @@ public class AuthController {
     }
 
     @PostMapping("/verify-otp")
-    public ResponseEntity<?> verifyLoginOtp(@Valid @RequestBody OtpVerificationRequest request) {
+    public ResponseEntity<?> verifyLoginOtp(@Valid @RequestBody OtpVerificationRequest request,
+                                            HttpServletResponse response) {
         User user = userRepository.findByEmailIgnoreCase(request.getEmail())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
@@ -152,6 +159,9 @@ public class AuthController {
 
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.createRefreshToken(user).getToken();
+
+        setAccessCookie(response, accessToken); // 👈 set HttpOnly cookie
+
         return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken));
     }
 
@@ -162,25 +172,38 @@ public class AuthController {
     // Authorization: Bearer <refreshToken>
     @PostMapping("/refresh-token")
     public ResponseEntity<LoginResponse> refreshTokenFromHeader(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            HttpServletResponse response) {
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
         String refreshToken = authHeader.substring(7).trim();
         LoginResponse rotated = authService.refreshToken(refreshToken);
+
+        // set new access cookie
+        setAccessCookie(response, rotated.getAccessToken());
+
         return ResponseEntity.ok(rotated);
     }
 
     // { "refreshToken": "<...>" }
     @PostMapping("/refresh")
-    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshRequest request) {
-        return ResponseEntity.ok(authService.refreshToken(request.getRefreshToken()));
+    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshRequest request,
+                                                 HttpServletResponse response) {
+        LoginResponse rotated = authService.refreshToken(request.getRefreshToken());
+
+        // set new access cookie
+        setAccessCookie(response, rotated.getAccessToken());
+
+        return ResponseEntity.ok(rotated);
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody RefreshRequest request) {
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody RefreshRequest request,
+                                                      HttpServletResponse response) {
         authService.logout(request.getRefreshToken());
+        clearAccessCookie(response); // 👈 remove cookie
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
@@ -267,5 +290,31 @@ public class AuthController {
     @GetMapping("/user-only")
     public ResponseEntity<String> userEndpoint() {
         return ResponseEntity.ok("User access granted");
+    }
+
+    /* =========================
+       Cookie helpers
+       ========================= */
+    private void setAccessCookie(HttpServletResponse response, String jwt) {
+        // In production behind HTTPS, set .secure(true) and consider SameSite=None if needed
+        ResponseCookie cookie = ResponseCookie.from("access_token", jwt)
+                .httpOnly(true)
+                .secure(false)          // true in prod (HTTPS)
+                .sameSite("Lax")        // works for http://localhost:3000 -> 8080
+                .path("/")
+                .maxAge(Duration.ofDays(7))
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    private void clearAccessCookie(HttpServletResponse response) {
+        ResponseCookie cleared = ResponseCookie.from("access_token", "")
+                .httpOnly(true)
+                .secure(false)          // true in prod (HTTPS)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cleared.toString());
     }
 }

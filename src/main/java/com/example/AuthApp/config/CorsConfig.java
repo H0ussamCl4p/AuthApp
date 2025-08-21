@@ -15,24 +15,17 @@ public class CorsConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cfg = new CorsConfiguration();
 
-        // Allowed origins (no trailing slashes; added 127.0.0.1 in case your browser uses it)
-        cfg.setAllowedOrigins(List.of(
-                "http://localhost:3000",
-                "http://127.0.0.1:3000"
-        ));
+        // Match any localhost port in dev; Spring will echo the exact Origin (not "*")
+        cfg.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
 
-        // Methods & headers
         cfg.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS"));
-        cfg.setAllowedHeaders(List.of("*")); // or List.of("Authorization","Content-Type")
+        cfg.setAllowedHeaders(List.of("Authorization","Content-Type","Accept","Origin","X-Requested-With"));
+        cfg.setExposedHeaders(List.of("Authorization","Content-Disposition","Location"));
 
-        // If you are NOT using cookies (HttpOnly refresh), keep this false
-        cfg.setAllowCredentials(false);
+        // You’re using credentials: "include"
+        cfg.setAllowCredentials(true);
 
-        // Optional: expose headers if you return tokens/links in headers
-        cfg.setExposedHeaders(List.of("Authorization","Location"));
-
-        // Cache preflight for 1 hour
-        cfg.setMaxAge(3600L);
+        cfg.setMaxAge(3600L); // cache preflight 1h
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cfg);

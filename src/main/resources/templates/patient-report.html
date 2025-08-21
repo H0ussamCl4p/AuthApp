@@ -1,43 +1,156 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
 <head>
     <meta charset="UTF-8"/>
-    <style>
-        body { font-family: "DejaVu Sans", sans-serif; }
-        h1 { margin: 0 0 6px 0; }
-        .muted { color: #555; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #aaa; padding: 6px; font-size: 12px; }
-        th { text-align: left; }
-    </style>
+    <link rel="stylesheet" href="patient-report.css"/>
 </head>
 <body>
-<h1>Patient Report</h1>
-<div class="muted" th:text="${p.firstName} + ' ' + ${p.lastName}"></div>
-<div><b>DOB:</b> <span th:text="${p.dateOfBirth}"></span> |
-    <b>Gender:</b> <span th:text="${p.gender}"></span></div>
-<div><b>CIN:</b> <span th:text="${p.cin}"></span> |
-    <b>Passport:</b> <span th:text="${p.passport}"></span></div>
-<div><b>Address:</b> <span th:text="${p.address}"></span></div>
+<div class="container">
 
-<h3>Vaccinations</h3>
-<table>
-    <thead>
-    <tr>
-        <th>Dose</th><th>Vaccine</th><th>Status</th>
-        <th>Center</th><th>Scheduled</th><th>Done On</th>
-    </tr>
-    </thead>
-    <tbody>
-    <tr th:each="v : ${vaccinations}">
-        <td th:text="${v.doseNumber}"></td>
-        <td th:text="${v.vaccine.name}"></td>
-        <td th:text="${v.status}"></td>
-        <td th:text="${v.center.name}"></td>
-        <td th:text="${v.scheduledDate}"></td>
-        <td th:text="${v.administeredDate}"></td>
-    </tr>
-    </tbody>
-</table>
+    <!-- Header / Brand -->
+    <div class="header card">
+        <div class="brand">
+            <div class="brand-logo">
+                <!-- Optional logo: put a PNG at templates/assets/logo.png -->
+                <img src="assets/logo.png" alt="Clinic" />
+            </div>
+            <div class="brand-meta">
+                <div class="brand-title">Patient Report</div>
+                <div class="brand-sub">
+                    Generated
+                    <span th:text="${#temporals.format(now, 'yyyy-MM-dd HH:mm')}"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Identity + Identification (two cards) -->
+    <div class="card">
+        <h2>Identity</h2>
+        <table class="grid">
+            <tr>
+                <td class="label">Full Name</td>
+                <td th:text="|${p.firstName} ${p.lastName}|"></td>
+            </tr>
+            <tr th:if="${p.firstNameAr != null or p.lastNameAr != null}">
+                <td class="label">Full Name (Arabic)</td>
+                <td class="rtl" th:text="${(p.firstNameAr?:'') + ' ' + (p.lastNameAr?:'')}"></td>
+            </tr>
+            <tr>
+                <td class="label">Date of Birth / Age</td>
+                <td>
+                    <span th:text="${#temporals.format(p.dateOfBirth, 'yyyy-MM-dd')}"></span>
+                    (<span th:text="${age}"></span> years)
+                </td>
+            </tr>
+            <tr>
+                <td class="label">Gender</td>
+                <td th:text="${p.gender}"></td>
+            </tr>
+        </table>
+        <div class="hr"></div>
+        <h2>Identification</h2>
+        <table class="grid">
+            <tr>
+                <td class="label">CIN</td>
+                <td th:text="${p.cin} ?: '-'"></td>
+            </tr>
+            <tr>
+                <td class="label">Passport</td>
+                <td th:text="${p.passport} ?: '-'"></td>
+            </tr>
+            <tr>
+                <td class="label">Nationality</td>
+                <td th:text="${p.nationality} ?: '-'"></td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Contact &amp; Address</h2>
+        <table class="grid">
+            <tr>
+                <td class="label">Phone</td>
+                <td th:text="${p.phone} ?: '-'"></td>
+            </tr>
+            <tr>
+                <td class="label">Email</td>
+                <td th:text="${p.email} ?: '-'"></td>
+            </tr>
+            <tr>
+                <td class="label">Address</td>
+                <td th:text="${p.address} ?: '-'"></td>
+            </tr>
+            <tr>
+                <td class="label">Country / City</td>
+                <td>
+                    <span th:text="${p.country} ?: '-'"></span>
+                    <span th:if="${p.city}"> — <span th:text="${p.city}"></span></span>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Stats row (shadcn-style cards) -->
+    <div class="card">
+        <h2>Overview</h2>
+        <table class="stats">
+            <tr>
+                <td class="stat">
+                    <div class="stat-title">Total Doses</div>
+                    <div class="stat-value" th:text="${stats_total}">0</div>
+                </td>
+                <td class="stat">
+                    <div class="stat-title">Done</div>
+                    <div class="stat-value" th:text="${stats_done}">0</div>
+                </td>
+                <td class="stat">
+                    <div class="stat-title">Scheduled</div>
+                    <div class="stat-value" th:text="${stats_scheduled}">0</div>
+                </td>
+                <td class="stat">
+                    <div class="stat-title">Cancelled / No-show</div>
+                    <div class="stat-value" th:text="${stats_other}">0</div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Vaccinations table -->
+    <div class="card">
+        <h2>Vaccinations</h2>
+        <table class="table">
+            <thead>
+            <tr>
+                <th style="width:8%">Dose</th>
+                <th style="width:24%">Vaccine</th>
+                <th style="width:16%">Status</th>
+                <th style="width:22%">Center</th>
+                <th style="width:15%">Scheduled</th>
+                <th style="width:15%">Done On</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${#lists.isEmpty(vaccinations)}">
+                <td colspan="6" class="small">No vaccinations yet.</td>
+            </tr>
+            <tr th:each="v : ${vaccinations}">
+                <td th:text="${v.doseNumber}"></td>
+                <td th:text="${v.vaccine.name}"></td>
+                <td>
+          <span class="badge"
+                th:classappend="' badge--' + ${#strings.toLowerCase(v.status)}"
+                th:text="${v.status}">
+          </span>
+                </td>
+                <td th:text="${v.center.name}"></td>
+                <td th:text="${#temporals.format(v.scheduledDate, 'yyyy-MM-dd')}"></td>
+                <td th:text="${v.administeredDate != null ? #temporals.format(v.administeredDate, 'yyyy-MM-dd') : '-'}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+</div>
 </body>
 </html>

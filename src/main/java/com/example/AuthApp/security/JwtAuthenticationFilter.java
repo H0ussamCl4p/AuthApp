@@ -1,10 +1,11 @@
 package com.example.AuthApp.security;
 
 import com.example.AuthApp.repository.UserRepository;
+import com.example.AuthApp.service.CustomUserDetails;
 import com.example.AuthApp.service.JwtService;
-import com.example.AuthApp.service.CustomUserDetails; // <-- your class
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -20,17 +21,14 @@ import java.util.Set;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
-            "/api/auth/login",
-            "/api/auth/register",
-            "/api/auth/verify",
-            "/api/auth/verify-otp",
-            "/api/auth/resend-otp",
-            "/api/auth/forgot-password",
-            "/api/auth/reset-password",
-            "/api/auth/refresh",
-            "/api/auth/refresh-token"
+            "/api/auth/login","/api/auth/register","/api/auth/verify","/api/auth/verify-otp",
+            "/api/auth/resend-otp","/api/auth/forgot-password","/api/auth/reset-password",
+            "/api/auth/refresh","/api/auth/refresh-token"
     );
 
+    private static final String[] COOKIE_CANDIDATES = {
+            "access_token","ACCESS_TOKEN","jwt","token"
+    };
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
@@ -40,65 +38,87 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.userRepository = userRepository;
     }
 
+    /** Skip preflight and public endpoints */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        // Normalize to avoid false negatives due to trailing slashes, etc.
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
         String path = request.getRequestURI();
-        if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        if (path != null && path.endsWith("/")) path = path.substring(0, path.length() - 1);
         return PUBLIC_PATHS.contains(path);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
-                                    FilterChain filterChain)
+                                    FilterChain chain)
             throws ServletException, IOException {
 
-        // Let preflight pass
-        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
-            filterChain.doFilter(request, response);
+        // Already authenticated?
+        if (SecurityContextHolder.getContext().getAuthentication() != null) {
+            chain.doFilter(request, response);
             return;
         }
 
-        final String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
+        // 1) Try Authorization: Bearer
+        String token = extractBearer(request);
+
+        // 2) Fallback to cookies
+        if (token == null) token = extractFromCookies(request);
+
+        if (token == null) {
+            chain.doFilter(request, response);
             return;
         }
 
-        final String token = authHeader.substring(7).trim();
-        if (token.isEmpty() || token.chars().filter(c -> c == '.').count() != 2) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        String email;
+        final String email;
         try {
             email = jwtService.extractEmail(token);
         } catch (Exception e) {
-            filterChain.doFilter(request, response);
+            chain.doFilter(request, response);
             return;
         }
 
-        if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
-                try {
-                    if (jwtService.isTokenValid(token, user)) {
-                        // Wrap entity into your CustomUserDetails
-                        CustomUserDetails cud = new CustomUserDetails(user);
-
-                        var authToken = new UsernamePasswordAuthenticationToken(
-                                cud, // <-- principal is CustomUserDetails
-                                null,
-                                cud.getAuthorities()
-                        );
-                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                        SecurityContextHolder.getContext().setAuthentication(authToken);
-                    }
-                } catch (Exception ignored) { }
-            });
+        var optUser = userRepository.findByEmailIgnoreCase(email);
+        if (optUser.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
         }
 
-        filterChain.doFilter(request, response);
+        var user = optUser.get();
+        try {
+            if (jwtService.isTokenValid(token, user)) {
+                CustomUserDetails cud = new CustomUserDetails(user);
+                var auth = new UsernamePasswordAuthenticationToken(cud, null, cud.getAuthorities());
+                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(auth);
+            }
+        } catch (Exception ignored) {}
+
+        chain.doFilter(request, response);
+    }
+
+    private String extractBearer(HttpServletRequest request) {
+        final String h = request.getHeader("Authorization");
+        if (h == null) return null;
+        final String lower = h.toLowerCase();
+        if (!lower.startsWith("bearer ")) return null;
+        String t = h.substring(lower.indexOf(' ') + 1).trim();
+        return (t.isEmpty() || t.chars().filter(c -> c == '.').count() != 2) ? null : t;
+    }
+
+    private String extractFromCookies(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie c : cookies) {
+            for (String name : COOKIE_CANDIDATES) {
+                if (name.equals(c.getName())) {
+                    String v = c.getValue();
+                    if (v == null) return null;
+                    String vv = v.startsWith("Bearer ") ? v.substring(7).trim() : v.trim();
+                    return (vv.isEmpty() || vv.chars().filter(ch -> ch == '.').count() != 2) ? null : vv;
+                }
+            }
+        }
+        return null;
     }
 }

@@ -1,4 +1,3 @@
-// src/main/java/com/example/AuthApp/config/ExceptionHandlingFilter.java
 package com.example.AuthApp.config;
 
 import jakarta.servlet.FilterChain;
@@ -15,24 +14,28 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import java.io.IOException;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.LOWEST_PRECEDENCE) // run AFTER CorsFilter/Security
 public class ExceptionHandlingFilter extends OncePerRequestFilter {
 
     private final HandlerExceptionResolver resolver;
 
-    // ⬅️ IMPORTANT: use the composite resolver bean by name
     public ExceptionHandlingFilter(@Qualifier("handlerExceptionResolver")
                                    HandlerExceptionResolver resolver) {
         this.resolver = resolver;
     }
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "OPTIONS".equalsIgnoreCase(request.getMethod());
+    }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
-                                    FilterChain filterChain)
+                                    FilterChain chain)
             throws ServletException, IOException {
         try {
-            filterChain.doFilter(request, response);
+            chain.doFilter(request, response);
         } catch (Exception ex) {
             resolver.resolveException(request, response, null, ex);
         }

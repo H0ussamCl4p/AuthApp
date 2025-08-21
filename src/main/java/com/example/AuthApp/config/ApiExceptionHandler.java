@@ -112,4 +112,33 @@ public class ApiExceptionHandler {
                 "path", req.getRequestURI()
         ));
     }
+
+    @ExceptionHandler(org.springframework.security.authentication.BadCredentialsException.class)
+    public ResponseEntity<?> handleBadCreds(RuntimeException ex, HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                "status", 401, "error", "Unauthorized",
+                "message", "Invalid username or password",
+                "path", req.getRequestURI()
+        ));
+    }
+
+    @ExceptionHandler({ java.util.NoSuchElementException.class, jakarta.persistence.EntityNotFoundException.class })
+    public ResponseEntity<?> handleNotFound(RuntimeException ex, HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "status", 404, "error", "Not Found",
+                "message", ex.getMessage(),
+                "path", req.getRequestURI()
+        ));
+    }
+
+    /** If you use JJWT or similar, catch JWT parsing/expiry errors explicitly */
+    @ExceptionHandler(io.jsonwebtoken.JwtException.class)
+    public ResponseEntity<?> handleJwt(io.jsonwebtoken.JwtException ex, HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                "status", 401, "error", "Unauthorized",
+                "message", "Invalid or expired token",
+                "path", req.getRequestURI()
+        ));
+    }
+
 }
